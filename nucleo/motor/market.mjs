@@ -1,0 +1,5 @@
+export const MARKET=Object.freeze({symbol:'BTCBRL',label:'BTC/BRL',base:'BTC',quote:'BRL',initialCash:1000,maxBuy:50,riskPerTrade:5,dailyLoss:20,costRoundTripPct:.07});
+export const walletKey=mode=>'spotlab-BTCBRL-v1-'+mode;
+export const money=n=>Number.isFinite(n)?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';
+export function performance(wallet,price){const equity=wallet.cash+wallet.qty*(price||wallet.entry||0),closed=wallet.trades.filter(t=>t.side==='Venda'&&Number.isFinite(t.pnl)),realized=closed.reduce((sum,t)=>sum+t.pnl,0),costs=wallet.trades.reduce((sum,t)=>sum+(t.fee||0),0);return{equity,realized,costs,closed:closed.length,wins:closed.filter(t=>t.pnl>0).length,losses:closed.filter(t=>t.pnl<0).length,total:equity-MARKET.initialCash,maxDrawdown:wallet.maxDrawdown||0}}
+export function trackDrawdown(wallet,price){const equity=performance(wallet,price).equity;wallet.peakEquity=Math.max(wallet.peakEquity||MARKET.initialCash,equity);wallet.maxDrawdown=Math.max(wallet.maxDrawdown||0,wallet.peakEquity-equity)}

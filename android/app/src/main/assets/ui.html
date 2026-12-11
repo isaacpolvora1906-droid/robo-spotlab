@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Robô Spot Lab</title>
+<style>
+:root{--bg:#0d1218;--card:#161e28;--line:#263241;--txt:#e7edf5;--dim:#8fa0b5;--ok:#3fd39b;--bad:#f2647c;--warn:#f5c24c;--acc:#5aa7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:env(safe-area-inset-top) 0 72px}
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
+h1{font-size:19px;margin:0}.pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--line);color:var(--dim)}
+.pill.on{background:#123a2c;color:var(--ok)}.pill.real{background:#3d1620;color:var(--bad)}.pill.test{background:#122a45;color:var(--acc)}
+main{padding:0 12px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.card h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin:0 0 10px}
+.big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}.row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}.row span:first-child{color:var(--dim)}.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.motivo{color:var(--dim);font-size:14px;margin-top:6px}
+button{width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:700;margin-top:8px;color:#08121c;background:var(--acc)}
+button.go{background:var(--ok)}button.stop{background:var(--bad);color:#fff}button.ghost{background:transparent;color:var(--acc);border:1px solid var(--line)}
+label{display:block;color:var(--dim);font-size:13px;margin:12px 0 4px}input,select{width:100%;background:#0f151d;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.check{display:flex;gap:10px;align-items:flex-start;margin-top:12px;color:var(--txt)}.check input{width:auto;margin-top:3px}
+.aviso{background:#2c2410;border:1px solid #574616;color:var(--warn);border-radius:10px;padding:10px;font-size:13px;margin-top:10px}
+.erro{background:#3d1620;border:1px solid #6b2333;color:#ffc2cc;border-radius:10px;padding:10px;font-size:14px;margin:10px 0;display:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#111820;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:14px 0;color:var(--dim);text-decoration:none;font-weight:600}nav a.ativo{color:var(--acc)}
+.aba{display:none}.aba.ativa{display:block}.log{font:12px/1.5 ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-word}
+.trade{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.trade:first-child{border-top:0}.trade small{color:var(--dim);display:block}
+.msg{font-size:14px;margin-top:8px;min-height:1em}
+</style>
+</head>
+<body>
+<header><h1>Robô Spot Lab</h1><div><span id="pConta" class="pill">—</span> <span id="pLigado" class="pill">DESLIGADO</span></div></header>
+<main>
+<div id="erro" class="erro"></div>
+
+<section id="aba-painel" class="aba ativa">
+ <div class="card">
+  <h2 id="simbolo">Preço</h2>
+  <div class="big" id="preco">—</div>
+  <div class="motivo" id="motivo">Toque em Ligar robô.</div>
+ </div>
+ <div class="card">
+  <h2>Posição</h2>
+  <div id="posicao"><div class="row"><span>Situação</span><span>Sem posição</span></div></div>
+ </div>
+ <div class="card">
+  <h2>Hoje</h2>
+  <div class="row"><span>Resultado</span><span id="hojeRes">0,00</span></div>
+  <div class="row"><span>Trades</span><span id="hojeTrades">0</span></div>
+  <div class="row"><span>Travas</span><span id="hojeTrava">Liberado</span></div>
+  <div class="row"><span>Setup / leitura</span><span id="setup">—</span></div>
+ </div>
+ <button id="btLigar" class="go">▶ Ligar robô</button>
+ <button id="btParar" class="stop" style="display:none">■ PARAR (vende a posição e desliga)</button>
+ <div id="avisoBateria" class="aviso" style="display:none">O Android pode fechar o robô para economizar bateria e deixar a posição sem stop. <button class="ghost" id="btBateria">Liberar uso de bateria</button></div>
+ <div class="aviso">O robô envia ordens sozinho, sem pedir confirmação. O stop é vigiado pelo app e não fica registrado na Binance: sem internet ou com o celular desligado, a posição fica sem proteção.</div>
+</section>
+
+<section id="aba-ajustes" class="aba">
+ <div class="card">
+  <h2>Conta</h2>
+  <label>Conta</label>
+  <select id="conta"><option value="testnet">Testnet (dinheiro fictício)</option><option value="real">REAL (dinheiro de verdade)</option></select>
+  <div id="blocoReal" style="display:none">
+   <div class="aviso">Na conta real, cada ordem usa o seu dinheiro, sem confirmação. Use uma chave com permissão só de Spot, sem saque.</div>
+   <label class="check"><input type="checkbox" id="confirmoReal"> Entendo que o robô vai operar dinheiro real sem pedir minha confirmação.</label>
+  </div>
+  <div class="grid">
+   <div><label>Par</label><input id="simboloIn" autocapitalize="characters" placeholder="BTCUSDT"></div>
+   <div><label>Tempo gráfico</label><select id="tempoGrafico"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option></select></div>
+  </div>
+  <label>Estratégia do Spot Lab</label>
+  <select id="estrategia">
+   <option value="structure">Combinado estrutural</option><option value="continuation">Continuação</option>
+   <option value="range">Lateralidade</option><option value="turn">Reversão estrutural</option>
+   <option value="master">Master</option><option value="reversal">Reversão</option><option value="hybrid">Híbrido</option>
+  </select>
+ </div>
+ <div class="card">
+  <h2>Travas (na moeda do par, ex.: USDT)</h2>
+  <div class="grid">
+   <div><label>Perda máx. por trade</label><input id="perdaMaximaPorTrade" type="number" inputmode="decimal" min="0" step="any"></div>
+   <div><label>Perda máx. por dia</label><input id="perdaMaximaPorDia" type="number" inputmode="decimal" min="0" step="any"></div>
+   <div><label>Valor máx. por ordem</label><input id="valorMaximoPorOrdem" type="number" inputmode="decimal" min="0" step="any"></div>
+   <div><label>Máx. trades por dia</label><input id="maximoTradesPorDia" type="number" inputmode="numeric" min="1" step="1"></div>
+   <div><label>Pausa entre trades (s)</label><input id="pausaEntreTradesSeg" type="number" inputmode="numeric" min="0"></div>
+   <div><label>Tempo máx. em posição (s)</label><input id="tempoMaximoPosicaoSeg" type="number" inputmode="numeric" min="0"></div>
+  </div>
+  <label>Checar o mercado a cada (s)</label><input id="intervaloChecagemSeg" type="number" inputmode="numeric" min="2" max="60">
+  <button id="btSalvar">Salvar ajustes</button><div class="msg" id="msgAjustes"></div>
+ </div>
+ <div class="card">
+  <h2>Chaves da API Binance (<span id="contaChave">testnet</span>)</h2>
+  <div class="motivo" id="estadoChaves">—</div>
+  <label>API Key</label><input id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <label>Secret Key</label><input id="apiSecret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button id="btChaves">Salvar chaves (criptografadas no celular)</button><div class="msg" id="msgChaves"></div>
+  <button class="ghost" id="btTestnet">Criar chaves da testnet</button>
+ </div>
+</section>
+
+<section id="aba-historico" class="aba">
+ <div class="card"><h2>Trades</h2><div id="trades"><div class="motivo">Nenhum trade ainda.</div></div></div>
+ <div class="card"><h2>Registro</h2><div class="log" id="log"></div></div>
+ <button class="ghost" id="btZerar">Zerar histórico e estado</button><div class="msg" id="msgZerar"></div>
+</section>
+</main>
+<nav><a href="#" data-aba="painel" class="ativo">Painel</a><a href="#" data-aba="ajustes">Ajustes</a><a href="#" data-aba="historico">Histórico</a></nav>
+
+<script>
+const $=id=>document.getElementById(id);
+const num=(n,d=2)=>Number.isFinite(+n)?(+n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
+const sinal=n=>(n>0?'+':'')+num(n);
+const cls=(el,n)=>{el.classList.toggle('pos',n>0);el.classList.toggle('neg',n<0)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cfg={},rodando=false;
+
+document.querySelectorAll('nav a').forEach(a=>a.onclick=e=>{e.preventDefault();document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('ativo',x===a));document.querySelectorAll('.aba').forEach(s=>s.classList.toggle('ativa',s.id==='aba-'+a.dataset.aba))});
+
+const CAMPOS_TRAVA=['perdaMaximaPorTrade','perdaMaximaPorDia','valorMaximoPorOrdem','maximoTradesPorDia'];
+const CAMPOS_GERAIS=['pausaEntreTradesSeg','tempoMaximoPosicaoSeg','intervaloChecagemSeg'];
+function carregar(){
+ cfg=JSON.parse(App.config());
+ $('conta').value=cfg.conta;$('confirmoReal').checked=!!cfg.confirmoReal;$('simboloIn').value=cfg.simbolo;$('tempoGrafico').value=cfg.tempoGrafico;$('estrategia').value=cfg.estrategia;
+ for(const k of CAMPOS_TRAVA)$(k).value=cfg.travas[k];for(const k of CAMPOS_GERAIS)$(k).value=cfg[k];
+ contaMudou();
+}
+function contaMudou(){const c=$('conta').value;$('blocoReal').style.display=c==='real'?'block':'none';$('contaChave').textContent=c;$('estadoChaves').textContent=App.temChaves(c)?'Chaves cadastradas para esta conta.':'Nenhuma chave cadastrada para esta conta.';$('btTestnet').style.display=c==='testnet'?'block':'none'}
+$('conta').onchange=contaMudou;
+function ler(){
+ const n={conta:$('conta').value,confirmoReal:$('confirmoReal').checked,simbolo:$('simboloIn').value.trim().toUpperCase(),tempoGrafico:$('tempoGrafico').value,estrategia:$('estrategia').value,travas:{}};
+ for(const k of CAMPOS_TRAVA)n.travas[k]=Number($(k).value);for(const k of CAMPOS_GERAIS)n[k]=Number($(k).value);
+ const erros=[];if(!/^[A-Z0-9]{5,20}$/.test(n.simbolo))erros.push('Par inválido (ex.: BTCUSDT).');
+ for(const k of CAMPOS_TRAVA)if(!(n.travas[k]>0))erros.push('Todas as travas precisam ser maiores que zero.');
+ if(n.travas.perdaMaximaPorTrade>n.travas.perdaMaximaPorDia)erros.push('A perda por trade não pode ser maior que a perda do dia.');
+ if(n.conta==='real'&&!n.confirmoReal)erros.push('Marque a confirmação da conta real.');
+ if(!(n.intervaloChecagemSeg>=2&&n.intervaloChecagemSeg<=60))erros.push('Checagem entre 2 e 60 segundos.');
+ return {n,erros:[...new Set(erros)]};
+}
+$('btSalvar').onclick=()=>{const {n,erros}=ler();if(erros.length){$('msgAjustes').textContent=erros[0];return}const e=App.salvarConfig(JSON.stringify(n));$('msgAjustes').textContent=e||'Ajustes salvos.';if(!e)cfg=n;atualizar()};
+$('btChaves').onclick=()=>{const e=App.salvarChaves($('conta').value,$('apiKey').value,$('apiSecret').value);$('msgChaves').textContent=e||'Chaves salvas.';if(!e){$('apiKey').value='';$('apiSecret').value='';contaMudou()}};
+$('btTestnet').onclick=()=>App.abrirLink('https://testnet.binance.vision/');
+$('btLigar').onclick=()=>{if(!App.temChaves(cfg.conta)){mostrarErro('Cadastre as chaves da conta '+cfg.conta+' em Ajustes.');return}if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;App.iniciar();setTimeout(atualizar,800)};
+$('btParar').onclick=()=>{if(confirm('Parar o robô? Se houver posição aberta, ela será vendida a mercado.')){App.parar();setTimeout(atualizar,800)}};
+$('btBateria').onclick=()=>App.liberarBateria();
+$('btZerar').onclick=()=>{if(!confirm('Apagar histórico e estado do robô?'))return;const e=App.zerarHistorico();$('msgZerar').textContent=e||'Zerado.';atualizar()};
+function mostrarErro(t){$('erro').textContent=t;$('erro').style.display=t?'block':'none'}
+
+function atualizar(){
+ let s;try{s=JSON.parse(App.status())}catch{return}
+ rodando=s.rodando;$('pLigado').textContent=rodando?'LIGADO':'DESLIGADO';$('pLigado').className='pill'+(rodando?' on':'');
+ $('pConta').textContent=cfg.conta==='real'?'REAL':'TESTNET';$('pConta').className='pill '+(cfg.conta==='real'?'real':'test');
+ $('btLigar').style.display=rodando?'none':'block';$('btParar').style.display=rodando?'block':'none';
+ $('avisoBateria').style.display=App.bateriaLiberada()?'none':'block';
+ mostrarErro(s.erro||'');$('simbolo').textContent=cfg.simbolo+' • '+cfg.tempoGrafico;
+ const e=s.estado;
+ if(e){
+  $('preco').textContent=num(e.preco);$('motivo').textContent=e.ultimoMotivo||'';
+  $('setup').textContent=(e.setup||'—')+(e.veredito?' • '+e.veredito:'');
+  const p=e.posicao;
+  if(p){const aberto=(e.preco-p.entrada)*p.qtd;$('posicao').innerHTML=`<div class="row"><span>Quantidade</span><span>${p.qtd}</span></div><div class="row"><span>Entrada</span><span>${num(p.entrada)}</span></div><div class="row"><span>Stop</span><span class="neg">${num(p.stop)}</span></div><div class="row"><span>Alvo</span><span class="pos">${num(p.alvo)}</span></div><div class="row"><span>Resultado aberto</span><span class="${aberto>=0?'pos':'neg'}">${sinal(aberto)}</span></div><div class="row"><span>Setup</span><span>${esc(p.setup)}</span></div>`}
+  else $('posicao').innerHTML='<div class="row"><span>Situação</span><span>Sem posição</span></div>';
+  const d=e.dia||{resultado:0,trades:0};$('hojeRes').textContent=sinal(d.resultado);cls($('hojeRes'),d.resultado);$('hojeTrades').textContent=d.trades+' de '+cfg.travas.maximoTradesPorDia;
+  $('hojeTrava').textContent=e.travadoHoje?'TRAVADO até 00h UTC':'Liberado';
+  const h=(e.historico||[]).slice().reverse();
+  $('trades').innerHTML=h.length?h.map(t=>`<div class="trade"><span class="${t.resultado>=0?'pos':'neg'}">${sinal(t.resultado)}</span> • ${esc(t.setup)} • ${esc(t.motivo)}<small>${new Date(t.em).toLocaleString('pt-BR')} • ${t.qtd} • ${num(t.entrada)} → ${num(t.saida)}</small></div>`).join(''):'<div class="motivo">Nenhum trade ainda.</div>';
+ }
+ $('log').textContent=(s.log||[]).join('\n')||'Sem registros.';
+}
+carregar();atualizar();setInterval(atualizar,2000);
+</script>
+</body>
+</html>
