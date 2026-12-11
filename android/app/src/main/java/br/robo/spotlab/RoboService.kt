@@ -29,6 +29,7 @@ object Painel {
     @Volatile var rodando = false
     @Volatile var erro = ""
     @Volatile var atualizadoEm = 0L
+    @Volatile var saldos = "{}"
 }
 
 /**
@@ -87,7 +88,7 @@ class RoboService : Service() {
 
             var noticias: JSONObject? = null; var ultimaNoticia = 0L; var alertaAvisado = 0L
             val modoNoticias = cfg.optJSONObject("noticias")?.optString("modo", "bloquear") ?: "bloquear"
-            var payout = 0.0; var aberto = false; var ultimoPayout = 0L
+            var payout = 0.0; var aberto = false; var ultimoPayout = 0L; var ultimoSaldo = 0L
 
             while (escopo.isActive) {
                 try {
@@ -109,6 +110,7 @@ class RoboService : Service() {
                         val r = nucleo.chamar("aposFechar", estado, saldoDepois.toString(), cfgTxt, agora.toString())
                         estado = r.getJSONObject("estado").toString(); arm.estado = estado
                         avisar(r.getString("msg"), true)
+                        runCatching { publicarSaldos(cli) }
                         continue
                     }
                     if (pararPedido) { avisar("Robô PARADO pelo botão de parada.", true); break }
@@ -121,7 +123,11 @@ class RoboService : Service() {
                             if (n.optBoolean("bloquear") && em != alertaAvisado) { alertaAvisado = em; avisar("Entradas pausadas: " + n.optString("motivo"), true) }
                         } catch (e: Exception) { arm.log("Notícias indisponíveis: ${e.message}") }
                     }
-                    if (agora - ultimoPayout > 10 * 60_000) { val p = cli.payout(ativoId); payout = p.first; aberto = p.second; ultimoPayout = agora }
+                    if (agora - ultimoPayout > (if (aberto) 10 * 60_000 else 60_000)) {
+                        val p = cli.payout(ativoId, ativo); payout = p.first; aberto = p.second; ultimoPayout = agora
+                        if (!aberto || payout <= 0) arm.log("Payout/abertura de $ativo: ${p.third}")
+                    }
+                    if (agora - ultimoSaldo > 60_000) { publicarSaldos(cli); ultimoSaldo = agora }
 
                     val velas = cli.velas(ativoId, tamanho, 300)
                     val sessao = cli.velas(ativoId, 300, 300)
@@ -165,6 +171,19 @@ class RoboService : Service() {
         } finally {
             iq?.fechar(); arm.ligado = false; Painel.rodando = false; encerrar()
         }
+    }
+
+    /** Guarda os saldos para a tela mostrar sem abrir outra conexão. */
+    private suspend fun publicarSaldos(cli: IqOption) {
+        val s = cli.saldos(); val out = JSONObject()
+        for (i in 0 until s.length()) {
+            val b = s.getJSONObject(i)
+            when (b.optInt("type")) {
+                1 -> out.put("real", b.getDouble("amount")).put("moeda", b.optString("currency"))
+                4 -> out.put("treino", b.getDouble("amount"))
+            }
+        }
+        Painel.saldos = out.put("em", System.currentTimeMillis()).toString()
     }
 
     private fun encerrar() {

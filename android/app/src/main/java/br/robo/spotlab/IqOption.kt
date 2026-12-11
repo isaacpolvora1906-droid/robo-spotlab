@@ -122,16 +122,37 @@ class IqOption(private val ssid: String) {
         return lista.toString()
     }
 
-    /** Payout turbo do ativo (0..1) e se está aberto. */
-    suspend fun payout(ativoId: Int): Pair<Double, Boolean> {
-        val d = CompletableDeferred<JSONObject>(); esperando["nome:api_option_init_all_result"] = d
-        enviar("api_option_init_all", "\"\"")
-        val r = withTimeout(20000) { d.await() }
-        val ativo = r.optJSONObject("msg")?.optJSONObject("result")?.optJSONObject("turbo")?.optJSONObject("actives")?.optJSONObject(ativoId.toString())
-            ?: return 0.0 to false
-        val comissao = ativo.optJSONObject("option")?.optJSONObject("profit")?.optDouble("commission", 100.0) ?: 100.0
-        val aberto = ativo.optBoolean("enabled", false) && !ativo.optBoolean("is_suspended", false)
-        return (100.0 - comissao) / 100.0 to aberto
+    /**
+     * Payout turbo do ativo (0..1), se está aberto e um diagnóstico curto.
+     * Usa o pedido novo (get-initialization-data); se falhar, tenta o antigo.
+     */
+    suspend fun payout(ativoId: Int, nomeAtivo: String): Triple<Double, Boolean, String> {
+        var diag = ""
+        val dados: JSONObject? = try {
+            val r = pedir(JSONObject().put("name", "get-initialization-data").put("version", "3.0").put("body", JSONObject()),
+                nomeResposta = "initialization-data", tempo = 20000)
+            r.optJSONObject("msg")
+        } catch (e: Exception) { diag += "v3: ${e.message}; "; null }
+        val turbo = dados?.optJSONObject("turbo")?.optJSONObject("actives") ?: try {
+            val d = CompletableDeferred<JSONObject>(); esperando["nome:api_option_init_all_result"] = d
+            enviar("api_option_init_all", "\"\"")
+            withTimeout(20000) { d.await() }.optJSONObject("msg")?.optJSONObject("result")?.optJSONObject("turbo")?.optJSONObject("actives")
+        } catch (e: Exception) { diag += "v1: ${e.message}; "; null }
+        if (turbo == null) return Triple(0.0, false, diag + "sem lista de ativos turbo")
+        var ativo = turbo.optJSONObject(ativoId.toString())
+        if (ativo == null) { // procura pelo nome ("front.EURUSD")
+            val chaves = turbo.keys()
+            while (chaves.hasNext()) {
+                val a = turbo.optJSONObject(chaves.next()) ?: continue
+                if (a.optString("name").substringAfter(".").equals(nomeAtivo, true)) { ativo = a; break }
+            }
+        }
+        if (ativo == null) return Triple(0.0, false, diag + "ativo $nomeAtivo ($ativoId) não está na lista turbo (${turbo.length()} ativos)")
+        val comissao = ativo.optJSONObject("option")?.optJSONObject("profit")?.optDouble("commission", Double.NaN) ?: Double.NaN
+        val habilitado = ativo.optBoolean("enabled", false); val suspenso = ativo.optBoolean("is_suspended", false)
+        diag += "enabled=$habilitado suspended=$suspenso commission=$comissao"
+        val p = if (comissao.isNaN()) 0.0 else (100.0 - comissao) / 100.0
+        return Triple(p, habilitado && !suspenso, diag)
     }
 
     /** Abre uma opção turbo. Devolve o id da operação. */

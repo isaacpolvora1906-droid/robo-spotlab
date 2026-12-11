@@ -93,6 +93,7 @@ class MainActivity : Activity() {
 
         // ---------- conta ----------
         @JavascriptInterface fun consultarConta() {
+            if (Painel.rodando) { contaInfo = Painel.saldos; return } // usa a conexão do robô
             if (JSONObject(contaInfo).optBoolean("buscando")) return
             contaInfo = JSONObject().put("buscando", true).toString()
             escopo.launch {
@@ -112,7 +113,7 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { JSONObject().put("erro", e.message ?: e.toString()).toString() }
             }
         }
-        @JavascriptInterface fun conta(): String = contaInfo
+        @JavascriptInterface fun conta(): String = if (Painel.rodando && Painel.saldos != "{}") Painel.saldos else contaInfo
 
         // ---------- robô ----------
         @JavascriptInterface fun iniciar() { startForegroundService(Intent(this@MainActivity, RoboService::class.java)) }
@@ -141,7 +142,7 @@ class MainActivity : Activity() {
                     val tam = mapOf("1m" to 60, "5m" to 300, "15m" to 900).getValue(cfg.getString("tempoGrafico"))
                     val iq = Sessao.abrir(arm)
                     val (velas, sessao, payout) = try {
-                        Triple(iq.velas(id, tam, 1000), iq.velas(id, 300, 1000), iq.payout(id).first)
+                        Triple(iq.velas(id, tam, 1000), iq.velas(id, 300, 1000), iq.payout(id, cfg.getString("ativo")).first)
                     } finally { iq.fechar() }
                     val p = if (payout > 0) payout else 0.85
                     nucleo.chamar("estudar", velas, sessao, cfgTxt, p.toString()).put("rodando", false).toString()
