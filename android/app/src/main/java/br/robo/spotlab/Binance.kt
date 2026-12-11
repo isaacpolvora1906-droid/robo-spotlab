@@ -87,6 +87,18 @@ class Binance(conta: String, private val chave: String, private val segredo: Str
         return 0.0
     }
 
+    /** Saldos (livre + bloqueado) dos ativos pedidos; confirma também que a chave funciona. */
+    fun saldos(ativos: List<String>): JSONObject {
+        val conta = JSONObject(chamar("GET", "/api/v3/account", mapOf("omitZeroBalances" to "true"), true))
+        val b = conta.getJSONArray("balances"); val out = JSONObject()
+        for (a in ativos) out.put(a, 0.0)
+        for (i in 0 until b.length()) {
+            val x = b.getJSONObject(i); val a = x.getString("asset")
+            if (a in ativos) out.put(a, x.getString("free").toDouble() + x.getString("locked").toDouble())
+        }
+        return JSONObject().put("saldos", out).put("podeNegociar", conta.optBoolean("canTrade", false))
+    }
+
     /** Ordem a mercado. Devolve a resposta completa (executedQty, cummulativeQuoteQty). */
     fun ordemMercado(simbolo: String, lado: String, quantidade: Double): String =
         chamar("POST", "/api/v3/order", mapOf("symbol" to simbolo, "side" to lado, "type" to "MARKET",

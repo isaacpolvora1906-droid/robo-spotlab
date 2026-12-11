@@ -34,6 +34,13 @@ nav a{flex:1;text-align:center;padding:14px 0;font-size:13px;color:var(--dim);te
 <div id="erro" class="erro"></div>
 
 <section id="aba-painel" class="aba ativa">
+ <div class="card" id="cardConta">
+  <h2>Conta em uso</h2>
+  <div class="big" id="contaNome">—</div>
+  <div class="motivo" id="contaDesc"></div>
+  <div id="contaSaldos"></div>
+  <button class="ghost" id="btConta">Consultar saldo na Binance</button>
+ </div>
  <div class="card">
   <h2 id="simbolo">Preço</h2>
   <div class="big" id="preco">—</div>
@@ -168,7 +175,7 @@ function ler(){
  return {n,erros:[...new Set(erros)]};
 }
 $('btSalvar').onclick=()=>{const {n,erros}=ler();if(erros.length){$('msgAjustes').textContent=erros[0];return}const e=App.salvarConfig(JSON.stringify(n));$('msgAjustes').textContent=e||'Ajustes salvos.';if(!e)cfg=n;atualizar()};
-$('btChaves').onclick=()=>{const e=App.salvarChaves($('conta').value,$('apiKey').value,$('apiSecret').value);$('msgChaves').textContent=e||'Chaves salvas.';if(!e){$('apiKey').value='';$('apiSecret').value='';contaMudou()}};
+$('btChaves').onclick=()=>{const e=App.salvarChaves($('conta').value,$('apiKey').value,$('apiSecret').value);$('msgChaves').textContent=e||'Chaves salvas. Confira o saldo no Painel.';if(!e){App.consultarConta();$('apiKey').value='';$('apiSecret').value='';contaMudou()}};
 $('btTestnet').onclick=()=>App.abrirLink('https://testnet.binance.vision/');
 $('btLigar').onclick=()=>{if(!App.bateriaLiberada()&&confirm('Para o robô continuar com a tela bloqueada, libere o uso de bateria sem restrição. Abrir agora?')){App.liberarBateria();return}if(!App.temChaves(cfg.conta)){mostrarErro('Cadastre as chaves da conta '+cfg.conta+' em Ajustes.');return}if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;App.iniciar();setTimeout(atualizar,800)};
 $('btParar').onclick=()=>{if(confirm('Parar o robô? Se houver posição aberta, ela será vendida a mercado.')){App.parar();setTimeout(atualizar,800)}};
@@ -232,8 +239,19 @@ function desenharNoticias(){
  const html=it.length?it.map(x=>`<div class="trade" data-link="${esc(x.link||'')}"><span class="${COR[x.tipo]||''}">${esc(x.tipo)}</span> • ${esc(x.titulo)}<small>${esc(x.fonte)} • ${new Date(x.em).toLocaleString('pt-BR')}${x.palavras.length?' • '+esc(x.palavras.join(', ')):''}</small></div>`).join(''):'<div class="motivo">Nenhuma manchete sobre a moeda ou o mercado.</div>';
  if($('listaNoticias').dataset.h!==html){$('listaNoticias').innerHTML=html;$('listaNoticias').dataset.h=html;document.querySelectorAll('[data-link]').forEach(el=>el.onclick=()=>el.dataset.link&&App.abrirLink(el.dataset.link))}
 }
-carregar();atualizar();desenharTeste();desenharNoticias();
-setInterval(()=>{atualizar();desenharTeste();desenharNoticias()},2000);
+$('btConta').onclick=()=>{App.consultarConta();$('contaSaldos').innerHTML='<div class="motivo">Consultando…</div>'};
+function desenharConta(){
+ const real=cfg.conta==='real';$('contaNome').textContent=real?'REAL':'TESTNET';$('contaNome').className='big '+(real?'neg':'');
+ $('contaDesc').textContent=(real?'Dinheiro de verdade na sua conta Binance.':'Saldo fictício da Binance Spot Testnet. Estas operações não aparecem no app da Binance.')+' Par: '+cfg.simbolo+'. Para trocar: Ajustes → Conta.';
+ let c;try{c=JSON.parse(App.conta())}catch{return}
+ if(c.buscando||!(c.erro||c.saldos))return;
+ if(c.erro){$('contaSaldos').innerHTML=`<div class="motivo neg">${esc(c.erro)}</div>`;return}
+ $('contaSaldos').innerHTML=Object.entries(c.saldos).map(([a,v])=>`<div class="row"><span>Saldo ${esc(a)}</span><span>${(+v).toLocaleString('pt-BR',{maximumFractionDigits:8})}</span></div>`).join('')+
+  `<div class="row"><span>Chave pode negociar</span><span class="${c.podeNegociar?'pos':'neg'}">${c.podeNegociar?'Sim':'Não'}</span></div><div class="row"><span>Consultado</span><span>${new Date(c.em).toLocaleTimeString('pt-BR')} • ${c.conta.toUpperCase()}</span></div>`;
+}
+carregar();atualizar();desenharTeste();desenharNoticias();desenharConta();
+if(App.temChaves(cfg.conta))App.consultarConta();
+setInterval(()=>{atualizar();desenharTeste();desenharNoticias();desenharConta()},2000);
 if(!JSON.parse(App.noticias()).dados)App.atualizarNoticias();
 </script>
 </body>
