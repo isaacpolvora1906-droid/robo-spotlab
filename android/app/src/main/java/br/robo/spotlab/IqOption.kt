@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
  * se a IQ Option mudar o site.
  */
 class IqOption(private val ssid: String) {
-    private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS)
+    private val http = OkHttpClient.Builder() // sem ping: a IQ Option não responde pong e derrubava a conexão
         .readTimeout(0, TimeUnit.MILLISECONDS).build()
     private var ws: WebSocket? = null
     private val esperando = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
@@ -139,15 +139,21 @@ class IqOption(private val ssid: String) {
             withTimeout(20000) { d.await() }.optJSONObject("msg")?.optJSONObject("result")?.optJSONObject("turbo")?.optJSONObject("actives")
         } catch (e: Exception) { diag += "v1: ${e.message}; "; null }
         if (turbo == null) return Triple(0.0, false, diag + "sem lista de ativos turbo")
-        var ativo = turbo.optJSONObject(ativoId.toString())
-        if (ativo == null) { // procura pelo nome ("front.EURUSD")
+        // procura pelo código e pelo nome normalizado ("front.EURUSD", "EUR/USD", "EURUSD-OTC"...)
+        fun norm(x: String) = x.substringAfterLast(".").uppercase().replace(Regex("[^A-Z0-9]"), "")
+        val alvo = norm(nomeAtivo)
+        var ativo = turbo.optJSONObject(ativoId.toString())?.takeIf { norm(it.optString("name")) == alvo || it.optString("name").isBlank() }
+        val amostra = mutableListOf<String>()
+        if (ativo == null) {
             val chaves = turbo.keys()
             while (chaves.hasNext()) {
-                val a = turbo.optJSONObject(chaves.next()) ?: continue
-                if (a.optString("name").substringAfter(".").equals(nomeAtivo, true)) { ativo = a; break }
+                val k = chaves.next(); val a = turbo.optJSONObject(k) ?: continue
+                val nomes = listOf(a.optString("name"), a.optString("ticker"), a.optString("description"), a.optString("symbol"))
+                if (amostra.size < 6) amostra += "$k=" + nomes.filter { it.isNotBlank() }.joinToString("|")
+                if (nomes.any { it.isNotBlank() && norm(it) == alvo }) { ativo = a; break }
             }
         }
-        if (ativo == null) return Triple(0.0, false, diag + "ativo $nomeAtivo ($ativoId) não está na lista turbo (${turbo.length()} ativos)")
+        if (ativo == null) return Triple(0.0, false, diag + "ativo $nomeAtivo ($ativoId) não está na lista turbo (${turbo.length()} ativos). Exemplos: ${amostra.joinToString("; ")}")
         val comissao = ativo.optJSONObject("option")?.optJSONObject("profit")?.optDouble("commission", Double.NaN) ?: Double.NaN
         val habilitado = ativo.optBoolean("enabled", false); val suspenso = ativo.optBoolean("is_suspended", false)
         diag += "enabled=$habilitado suspended=$suspenso commission=$comissao"

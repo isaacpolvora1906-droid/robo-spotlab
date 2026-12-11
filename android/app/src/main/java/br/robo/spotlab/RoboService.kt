@@ -48,7 +48,7 @@ class RoboService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
-        super.onCreate(); arm = Armazem(this); nucleo = Nucleo(this); criarCanais()
+        super.onCreate(); arm = Armazem(this); nucleo = Nucleo.de(this); criarCanais()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -188,7 +188,6 @@ class RoboService : Service() {
 
     private fun encerrar() {
         runCatching { trava?.release() }; trava = null
-        nucleo.fechar()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf()
     }
 

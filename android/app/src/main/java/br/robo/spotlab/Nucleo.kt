@@ -9,7 +9,13 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** Roda o núcleo do Spot Lab (assets/nucleo.js) num motor JavaScript isolado. */
-class Nucleo(private val ctx: Context) {
+class Nucleo private constructor(private val ctx: Context) {
+    companion object {
+        @Volatile private var unico: Nucleo? = null
+        /** O Android só deixa um motor JavaScript por app: tela e robô usam o mesmo. */
+        fun de(ctx: Context): Nucleo = unico ?: synchronized(this) { unico ?: Nucleo(ctx.applicationContext).also { unico = it } }
+    }
+
     private var sandbox: JavaScriptSandbox? = null
     private var isolate: JavaScriptIsolate? = null
     private val trava = Mutex()
@@ -24,6 +30,7 @@ class Nucleo(private val ctx: Context) {
         sandbox = sb; isolate = iso
     }
 
+    /** Só para recuperar de erro; com uso normal o motor fica aberto enquanto o app existir. */
     fun fechar() { runCatching { isolate?.close() }; runCatching { sandbox?.close() }; isolate = null; sandbox = null }
 
     /** Chama Nucleo.<funcao>(...args) com argumentos já em JSON e devolve o resultado como JSONObject. */

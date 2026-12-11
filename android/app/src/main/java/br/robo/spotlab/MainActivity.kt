@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        arm = Armazem(this); nucleo = Nucleo(this)
+        arm = Armazem(this); nucleo = Nucleo.de(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         val web = WebView(this)
@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         setContentView(web)
     }
 
-    override fun onDestroy() { escopo.cancel(); nucleo.fechar(); super.onDestroy() }
+    override fun onDestroy() { escopo.cancel(); super.onDestroy() }
 
     inner class Ponte {
         @JavascriptInterface fun config(): String = arm.config
