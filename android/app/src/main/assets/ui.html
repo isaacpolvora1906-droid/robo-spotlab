@@ -26,95 +26,50 @@ nav a{flex:1;text-align:center;padding:14px 0;font-size:13px;color:var(--dim);te
 .aba{display:none}.aba.ativa{display:block}.log{font:12px/1.5 ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-word}
 .trade{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.trade:first-child{border-top:0}.trade small{color:var(--dim);display:block}
 .msg{font-size:14px;margin-top:8px;min-height:1em}
+.call{color:var(--ok);font-weight:700}.put{color:var(--bad);font-weight:700}
 </style>
 </head>
 <body>
-<header><h1>Robô Spot Lab</h1><div><span id="pConta" class="pill">—</span> <span id="pLigado" class="pill">DESLIGADO</span></div></header>
+<header><h1>Robô Spot Lab • IQ</h1><div><span id="pConta" class="pill">—</span> <span id="pLigado" class="pill">DESLIGADO</span></div></header>
 <main>
 <div id="erro" class="erro"></div>
 
 <section id="aba-painel" class="aba ativa">
- <div class="card" id="cardConta">
+ <div class="card">
   <h2>Conta em uso</h2>
   <div class="big" id="contaNome">—</div>
   <div class="motivo" id="contaDesc"></div>
   <div id="contaSaldos"></div>
-  <button class="ghost" id="btConta">Consultar saldo na Binance</button>
+  <button class="ghost" id="btConta">Consultar saldo</button>
  </div>
  <div class="card">
-  <h2 id="simbolo">Preço</h2>
+  <h2 id="ativoTitulo">Ativo</h2>
   <div class="big" id="preco">—</div>
   <div class="motivo" id="motivo">Toque em Ligar robô.</div>
  </div>
  <div class="card">
-  <h2>Posição</h2>
-  <div id="posicao"><div class="row"><span>Situação</span><span>Sem posição</span></div></div>
+  <h2>Operação</h2>
+  <div id="operacao"><div class="row"><span>Situação</span><span>Nenhuma aberta</span></div></div>
  </div>
  <div class="card">
   <h2>Hoje</h2>
   <div class="row"><span>Resultado</span><span id="hojeRes">0,00</span></div>
-  <div class="row"><span>Trades</span><span id="hojeTrades">0</span></div>
+  <div class="row"><span>Operações</span><span id="hojeTrades">0</span></div>
+  <div class="row"><span>Acertos / erros</span><span id="hojeAcerto">—</span></div>
   <div class="row"><span>Travas</span><span id="hojeTrava">Liberado</span></div>
-  <div class="row"><span>Setup / leitura</span><span id="setup">—</span></div>
+  <div class="row"><span>Payout</span><span id="pPayout">—</span></div>
   <div class="row"><span>Notícias</span><span id="pNoticias">—</span></div>
-  <div class="row"><span>Medo e ganância</span><span id="pMedo">—</span></div>
  </div>
  <button id="btLigar" class="go">▶ Ligar robô</button>
- <button id="btParar" class="stop" style="display:none">■ PARAR (vende a posição e desliga)</button>
- <div id="avisoBateria" class="aviso" style="display:none">Para rodar com a tela bloqueada, o app precisa de bateria sem restrição. Sem isso, o Android pode fechar o robô e deixar a posição sem stop. <button class="ghost" id="btBateria">Liberar uso de bateria</button></div>
- <div class="aviso">O robô envia ordens sozinho, sem pedir confirmação. O stop é vigiado pelo app e não fica registrado na Binance: sem internet ou com o celular desligado, a posição fica sem proteção.</div>
-</section>
-
-<section id="aba-ajustes" class="aba">
- <div class="card">
-  <h2>Conta</h2>
-  <label>Conta</label>
-  <select id="conta"><option value="testnet">Testnet (dinheiro fictício)</option><option value="real">REAL (dinheiro de verdade)</option></select>
-  <div id="blocoReal" style="display:none">
-   <div class="aviso">Na conta real, cada ordem usa o seu dinheiro, sem confirmação. Use uma chave com permissão só de Spot, sem saque.</div>
-   <label class="check"><input type="checkbox" id="confirmoReal"> Entendo que o robô vai operar dinheiro real sem pedir minha confirmação.</label>
-  </div>
-  <div class="grid">
-   <div><label>Par</label><input id="simboloIn" autocapitalize="characters" placeholder="BTCUSDT"></div>
-   <div><label>Tempo gráfico</label><select id="tempoGrafico"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option></select></div>
-  </div>
-  <label>Estratégia do Spot Lab</label>
-  <select id="estrategia">
-   <option value="structure">Combinado estrutural</option><option value="continuation">Continuação</option>
-   <option value="range">Lateralidade</option><option value="turn">Reversão estrutural</option>
-   <option value="master">Master</option><option value="reversal">Reversão</option><option value="hybrid">Híbrido</option>
-  </select>
- </div>
- <div class="card">
-  <h2>Travas (na moeda do par, ex.: USDT)</h2>
-  <div class="grid">
-   <div><label>Perda máx. por trade</label><input id="perdaMaximaPorTrade" type="number" inputmode="decimal" min="0" step="any"></div>
-   <div><label>Perda máx. por dia</label><input id="perdaMaximaPorDia" type="number" inputmode="decimal" min="0" step="any"></div>
-   <div><label>Valor máx. por ordem</label><input id="valorMaximoPorOrdem" type="number" inputmode="decimal" min="0" step="any"></div>
-   <div><label>Máx. trades por dia</label><input id="maximoTradesPorDia" type="number" inputmode="numeric" min="1" step="1"></div>
-   <div><label>Pausa entre trades (s)</label><input id="pausaEntreTradesSeg" type="number" inputmode="numeric" min="0"></div>
-   <div><label>Tempo máx. em posição (s)</label><input id="tempoMaximoPosicaoSeg" type="number" inputmode="numeric" min="0"></div>
-  </div>
-  <label>Filtro de notícias</label>
-  <select id="noticiasModo"><option value="bloquear">Pausar entradas com notícia muito negativa</option><option value="sair">Pausar entradas e vender a posição</option><option value="desligado">Desligado</option></select>
-  <label>Notícia vale por (min)</label><input id="noticiasJanela" type="number" inputmode="numeric" min="10" max="720">
-  <label>Checar o mercado a cada (s)</label><input id="intervaloChecagemSeg" type="number" inputmode="numeric" min="2" max="60">
-  <button id="btSalvar">Salvar ajustes</button><div class="msg" id="msgAjustes"></div>
- </div>
- <div class="card">
-  <h2>Chaves da API Binance (<span id="contaChave">testnet</span>)</h2>
-  <div class="motivo" id="estadoChaves">—</div>
-  <label>API Key</label><input id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <label>Secret Key</label><input id="apiSecret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
-  <button id="btChaves">Salvar chaves (criptografadas no celular)</button><div class="msg" id="msgChaves"></div>
-  <button class="ghost" id="btTestnet">Criar chaves da testnet</button>
- </div>
+ <button id="btParar" class="stop" style="display:none">■ PARAR</button>
+ <div id="avisoBateria" class="aviso" style="display:none">Para rodar com a tela bloqueada, o app precisa de bateria sem restrição. <button class="ghost" id="btBateria">Liberar uso de bateria</button></div>
+ <div class="aviso">O robô abre operações sozinho, sem pedir confirmação. Ao parar, uma operação já aberta vai até a expiração. A IQ Option não tem API oficial: se ela mudar o site, o robô pode parar de funcionar.</div>
 </section>
 
 <section id="aba-testar" class="aba">
  <div class="card">
   <h2>Testar estratégias (Time Machine)</h2>
-  <div class="motivo">Roda as 7 estratégias do Spot Lab nas últimas ~1.000 velas reais do par e do tempo gráfico escolhidos em Ajustes. Não envia ordens.</div>
+  <div class="motivo">Roda as 7 estratégias do Spot Lab nas últimas 1.000 velas do ativo, com a expiração e o payout atuais. Não abre operações. Precisa estar conectado.</div>
   <button id="btTestar">▶ Testar as 7 estratégias</button>
   <div class="msg" id="msgTestar"></div>
  </div>
@@ -125,19 +80,71 @@ nav a{flex:1;text-align:center;padding:14px 0;font-size:13px;color:var(--dim);te
  <div class="card">
   <h2>Filtro de notícias</h2>
   <div class="row"><span>Situação</span><span id="nSituacao">—</span></div>
-  <div class="row"><span>Medo e ganância</span><span id="nMedo">—</span></div>
   <div class="row"><span>Atualizado</span><span id="nHora">—</span></div>
   <div class="motivo" id="nMotivo"></div>
   <button class="ghost" id="btNoticias">Atualizar notícias agora</button>
-  <div class="motivo">Manchetes de Cointelegraph, CoinDesk e Decrypt. A classificação é por palavras-chave (hack, falência, proibição, queda forte…): não entende ironia nem contexto.</div>
+  <div class="motivo">Para pares de moedas, o robô pausa as entradas perto de notícias de alto impacto das duas moedas (juros, inflação, payroll, falas de bancos centrais). Fontes: FXStreet, ForexLive e Investing. A leitura é por palavras-chave e pode errar.</div>
  </div>
- <div class="card"><h2>Manchetes sobre a moeda e o mercado</h2><div id="listaNoticias"><div class="motivo">Toque em atualizar.</div></div></div>
+ <div class="card"><h2>Manchetes sobre o par</h2><div id="listaNoticias"><div class="motivo">Toque em atualizar.</div></div></div>
 </section>
 
 <section id="aba-historico" class="aba">
- <div class="card"><h2>Trades</h2><div id="trades"><div class="motivo">Nenhum trade ainda.</div></div></div>
+ <div class="card"><h2>Operações</h2><div id="trades"><div class="motivo">Nenhuma operação ainda.</div></div></div>
  <div class="card"><h2>Registro</h2><div class="log" id="log"></div></div>
  <button class="ghost" id="btZerar">Zerar histórico e estado</button><div class="msg" id="msgZerar"></div>
+</section>
+
+<section id="aba-ajustes" class="aba">
+ <div class="card">
+  <h2>Conta IQ Option</h2>
+  <div class="motivo" id="loginEstado">—</div>
+  <div id="loginForm">
+   <label>E-mail</label><input id="email" type="email" autocomplete="username" autocapitalize="off">
+   <label>Senha</label><input id="senha" type="password" autocomplete="current-password">
+   <button id="btEntrar">Entrar</button>
+   <div id="blocoCodigo" style="display:none"><label>Código de verificação (SMS ou e-mail)</label><input id="codigo" inputmode="numeric"><button id="btCodigo">Confirmar código</button></div>
+   <div class="motivo">O e-mail e a senha ficam guardados criptografados só neste celular, para o robô entrar de novo quando a sessão expirar.</div>
+  </div>
+  <button class="ghost" id="btSair" style="display:none">Sair da conta</button>
+  <div class="msg" id="msgLogin"></div>
+ </div>
+ <div class="card">
+  <h2>Operação</h2>
+  <label>Conta</label>
+  <select id="conta"><option value="treino">TREINO (saldo de prática)</option><option value="real">REAL (dinheiro de verdade)</option></select>
+  <div id="blocoReal" style="display:none">
+   <div class="aviso">Na conta real, cada operação usa seu dinheiro, sem confirmação. A IQ Option não tem autorização da CVM para atuar no Brasil.</div>
+   <label class="check"><input type="checkbox" id="confirmoReal"> Entendo que o robô vai operar dinheiro real sem pedir minha confirmação.</label>
+  </div>
+  <label>Ativo</label><select id="ativo"></select>
+  <div class="grid">
+   <div><label>Velas</label><select id="tempoGrafico"><option>1m</option><option>5m</option><option>15m</option></select></div>
+   <div><label>Expiração (min)</label><select id="expiracaoMin"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+   <div><label>Valor por operação</label><input id="valorOperacao" type="number" inputmode="decimal" min="1" step="any"></div>
+   <div><label>Payout mínimo (%)</label><input id="payoutMinimo" type="number" inputmode="numeric" min="0" max="99"></div>
+  </div>
+  <label>Estratégia do Spot Lab</label>
+  <select id="estrategia">
+   <option value="structure">Combinado estrutural</option><option value="continuation">Continuação</option>
+   <option value="range">Lateralidade</option><option value="turn">Reversão estrutural</option>
+   <option value="master">Master</option><option value="reversal">Reversão</option><option value="hybrid">Híbrido</option>
+  </select>
+ </div>
+ <div class="card">
+  <h2>Travas</h2>
+  <div class="grid">
+   <div><label>Perda máx. por dia</label><input id="perdaMaximaPorDia" type="number" inputmode="decimal" min="0" step="any"></div>
+   <div><label>Valor máx. por operação</label><input id="valorMaximoPorOrdem" type="number" inputmode="decimal" min="0" step="any"></div>
+   <div><label>Máx. operações por dia</label><input id="maximoTradesPorDia" type="number" inputmode="numeric" min="1" step="1"></div>
+   <div><label>Pausa entre operações (s)</label><input id="pausaEntreTradesSeg" type="number" inputmode="numeric" min="0"></div>
+  </div>
+  <div class="motivo">Sem martingale: o valor nunca aumenta depois de uma perda.</div>
+  <label>Filtro de notícias</label>
+  <select id="noticiasModo"><option value="bloquear">Pausar entradas perto de notícia forte</option><option value="desligado">Desligado</option></select>
+  <label>Notícia vale por (min)</label><input id="noticiasJanela" type="number" inputmode="numeric" min="10" max="720">
+  <label>Checar o mercado a cada (s)</label><input id="intervaloChecagemSeg" type="number" inputmode="numeric" min="2" max="60">
+  <button id="btSalvar">Salvar ajustes</button><div class="msg" id="msgAjustes"></div>
+ </div>
 </section>
 </main>
 <nav><a href="#" data-aba="painel" class="ativo">Painel</a><a href="#" data-aba="testar">Testar</a><a href="#" data-aba="noticias">Notícias</a><a href="#" data-aba="historico">Histórico</a><a href="#" data-aba="ajustes">Ajustes</a></nav>
@@ -148,110 +155,131 @@ const num=(n,d=2)=>Number.isFinite(+n)?(+n).toLocaleString('pt-BR',{minimumFract
 const sinal=n=>(n>0?'+':'')+num(n);
 const cls=(el,n)=>{el.classList.toggle('pos',n>0);el.classList.toggle('neg',n<0)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
+const ATIVOS=[['EURUSD-OTC',76],['EURUSD',1],['GBPUSD-OTC',81],['GBPUSD',5],['USDJPY-OTC',85],['USDJPY',6],['EURJPY-OTC',79],['EURJPY',4],['EURGBP-OTC',77],['EURGBP',2],['AUDCAD-OTC',86],['AUDCAD',7],['AUDUSD',99],['USDCHF',72],['NZDUSD-OTC',80]];
+$('ativo').innerHTML=ATIVOS.map(([n,id])=>`<option value="${n}">${n}${n.endsWith('-OTC')?' (fins de semana e fora do horário)':''}</option>`).join('');
 let cfg={},rodando=false;
 
 document.querySelectorAll('nav a').forEach(a=>a.onclick=e=>{e.preventDefault();document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('ativo',x===a));document.querySelectorAll('.aba').forEach(s=>s.classList.toggle('ativa',s.id==='aba-'+a.dataset.aba))});
 
-const CAMPOS_TRAVA=['perdaMaximaPorTrade','perdaMaximaPorDia','valorMaximoPorOrdem','maximoTradesPorDia'];
-const CAMPOS_GERAIS=['pausaEntreTradesSeg','tempoMaximoPosicaoSeg','intervaloChecagemSeg'];
+const TRAVAS=['perdaMaximaPorDia','valorMaximoPorOrdem','maximoTradesPorDia'];
 function carregar(){
  cfg=JSON.parse(App.config());
- $('conta').value=cfg.conta;$('confirmoReal').checked=!!cfg.confirmoReal;$('simboloIn').value=cfg.simbolo;$('tempoGrafico').value=cfg.tempoGrafico;$('estrategia').value=cfg.estrategia;
- for(const k of CAMPOS_TRAVA)$(k).value=cfg.travas[k];for(const k of CAMPOS_GERAIS)$(k).value=cfg[k];
- $('noticiasModo').value=cfg.noticias?.modo||'bloquear';$('noticiasJanela').value=cfg.noticias?.janelaMin||60;
- contaMudou();
+ $('conta').value=cfg.conta;$('confirmoReal').checked=!!cfg.confirmoReal;$('ativo').value=cfg.ativo;$('tempoGrafico').value=cfg.tempoGrafico;
+ $('expiracaoMin').value=String(cfg.expiracaoMin);$('valorOperacao').value=cfg.valorOperacao;$('payoutMinimo').value=Math.round(cfg.payoutMinimo*100);$('estrategia').value=cfg.estrategia;
+ for(const k of TRAVAS)$(k).value=cfg.travas[k];$('pausaEntreTradesSeg').value=cfg.pausaEntreTradesSeg;$('intervaloChecagemSeg').value=cfg.intervaloChecagemSeg;
+ $('noticiasModo').value=cfg.noticias?.modo==='desligado'?'desligado':'bloquear';$('noticiasJanela').value=cfg.noticias?.janelaMin||30;
+ $('blocoReal').style.display=cfg.conta==='real'?'block':'none';
 }
-function contaMudou(){const c=$('conta').value;$('blocoReal').style.display=c==='real'?'block':'none';$('contaChave').textContent=c;$('estadoChaves').textContent=App.temChaves(c)?'Chaves cadastradas para esta conta.':'Nenhuma chave cadastrada para esta conta.';$('btTestnet').style.display=c==='testnet'?'block':'none'}
-$('conta').onchange=contaMudou;
+$('conta').onchange=()=>$('blocoReal').style.display=$('conta').value==='real'?'block':'none';
 function ler(){
- const n={conta:$('conta').value,confirmoReal:$('confirmoReal').checked,simbolo:$('simboloIn').value.trim().toUpperCase(),tempoGrafico:$('tempoGrafico').value,estrategia:$('estrategia').value,travas:{}};
- for(const k of CAMPOS_TRAVA)n.travas[k]=Number($(k).value);for(const k of CAMPOS_GERAIS)n[k]=Number($(k).value);
- n.noticias={modo:$('noticiasModo').value,janelaMin:Math.min(720,Math.max(10,Number($('noticiasJanela').value)||60))};
- const erros=[];if(!/^[A-Z0-9]{5,20}$/.test(n.simbolo))erros.push('Par inválido (ex.: BTCUSDT).');
- for(const k of CAMPOS_TRAVA)if(!(n.travas[k]>0))erros.push('Todas as travas precisam ser maiores que zero.');
- if(n.travas.perdaMaximaPorTrade>n.travas.perdaMaximaPorDia)erros.push('A perda por trade não pode ser maior que a perda do dia.');
- if(n.conta==='real'&&!n.confirmoReal)erros.push('Marque a confirmação da conta real.');
- if(!(n.intervaloChecagemSeg>=2&&n.intervaloChecagemSeg<=60))erros.push('Checagem entre 2 e 60 segundos.');
- return {n,erros:[...new Set(erros)]};
+ const ativo=$('ativo').value,n={conta:$('conta').value,confirmoReal:$('confirmoReal').checked,ativo,ativoId:ATIVOS.find(a=>a[0]===ativo)[1],tempoGrafico:$('tempoGrafico').value,
+  expiracaoMin:Number($('expiracaoMin').value),valorOperacao:Number($('valorOperacao').value),payoutMinimo:Number($('payoutMinimo').value)/100,estrategia:$('estrategia').value,travas:{},
+  pausaEntreTradesSeg:Number($('pausaEntreTradesSeg').value)||0,intervaloChecagemSeg:Number($('intervaloChecagemSeg').value),
+  noticias:{modo:$('noticiasModo').value,janelaMin:Math.min(720,Math.max(10,Number($('noticiasJanela').value)||30))}};
+ for(const k of TRAVAS)n.travas[k]=Number($(k).value);
+ const e=[];if(!(n.valorOperacao>=1))e.push('Valor por operação mínimo é 1.');
+ for(const k of TRAVAS)if(!(n.travas[k]>0))e.push('Todas as travas precisam ser maiores que zero.');
+ if(n.valorOperacao>n.travas.valorMaximoPorOrdem)e.push('O valor por operação passa do valor máximo por operação.');
+ if(n.valorOperacao>n.travas.perdaMaximaPorDia)e.push('O valor por operação passa da perda máxima do dia.');
+ if(!(n.payoutMinimo>=0&&n.payoutMinimo<1))e.push('Payout mínimo entre 0 e 99%.');
+ if(n.conta==='real'&&!n.confirmoReal)e.push('Marque a confirmação da conta real.');
+ if(!(n.intervaloChecagemSeg>=2&&n.intervaloChecagemSeg<=60))e.push('Checagem entre 2 e 60 segundos.');
+ return {n,erros:[...new Set(e)]};
 }
 $('btSalvar').onclick=()=>{const {n,erros}=ler();if(erros.length){$('msgAjustes').textContent=erros[0];return}const e=App.salvarConfig(JSON.stringify(n));$('msgAjustes').textContent=e||'Ajustes salvos.';if(!e)cfg=n;atualizar()};
-$('btChaves').onclick=()=>{const e=App.salvarChaves($('conta').value,$('apiKey').value,$('apiSecret').value);$('msgChaves').textContent=e||'Chaves salvas. Confira o saldo no Painel.';if(!e){App.consultarConta();$('apiKey').value='';$('apiSecret').value='';contaMudou()}};
-$('btTestnet').onclick=()=>App.abrirLink('https://testnet.binance.vision/');
-$('btLigar').onclick=()=>{if(!App.bateriaLiberada()&&confirm('Para o robô continuar com a tela bloqueada, libere o uso de bateria sem restrição. Abrir agora?')){App.liberarBateria();return}if(!App.temChaves(cfg.conta)){mostrarErro('Cadastre as chaves da conta '+cfg.conta+' em Ajustes.');return}if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;App.iniciar();setTimeout(atualizar,800)};
-$('btParar').onclick=()=>{if(confirm('Parar o robô? Se houver posição aberta, ela será vendida a mercado.')){App.parar();setTimeout(atualizar,800)}};
+
+// login
+$('btEntrar').onclick=()=>{$('msgLogin').textContent='Entrando…';App.entrar($('email').value,$('senha').value)};
+$('btCodigo').onclick=()=>{$('msgLogin').textContent='Confirmando…';App.confirmarCodigo($('codigo').value)};
+$('btSair').onclick=()=>{const e=App.sair();$('msgLogin').textContent=e||'Você saiu.';desenharLogin()};
+function desenharLogin(){
+ const l=JSON.parse(App.logado()),s=JSON.parse(App.estadoLogin());
+ $('loginEstado').textContent=l.ok?'Conectado como '+l.email:'Não conectado.';
+ $('loginForm').style.display=l.ok?'none':'block';$('btSair').style.display=l.ok?'block':'none';
+ $('blocoCodigo').style.display=s.pedeCodigo&&!l.ok?'block':'none';
+ if(s.buscando)return;if(s.erro)$('msgLogin').textContent=s.erro;else if(s.pedeCodigo)$('msgLogin').textContent='A IQ Option enviou um código. Digite abaixo.';else if(s.ok&&$('msgLogin').textContent.startsWith('Entr')){$('msgLogin').textContent='Conectado.';$('senha').value='';App.consultarConta()}
+}
+
+$('btLigar').onclick=()=>{
+ if(!JSON.parse(App.logado()).ok){mostrarErro('Entre com a sua conta IQ Option em Ajustes.');return}
+ if(!App.bateriaLiberada()&&confirm('Para o robô continuar com a tela bloqueada, libere o uso de bateria sem restrição. Abrir agora?')){App.liberarBateria();return}
+ if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;
+ App.iniciar();setTimeout(atualizar,800)};
+$('btParar').onclick=()=>{if(confirm('Parar o robô? Se houver operação aberta, ela vai até a expiração.')){App.parar();setTimeout(atualizar,800)}};
 $('btBateria').onclick=()=>App.liberarBateria();
 $('btZerar').onclick=()=>{if(!confirm('Apagar histórico e estado do robô?'))return;const e=App.zerarHistorico();$('msgZerar').textContent=e||'Zerado.';atualizar()};
+$('btConta').onclick=()=>{App.consultarConta();$('contaSaldos').innerHTML='<div class="motivo">Consultando…</div>'};
 function mostrarErro(t){$('erro').textContent=t;$('erro').style.display=t?'block':'none'}
+
+function desenharConta(){
+ const real=cfg.conta==='real';$('contaNome').textContent=real?'REAL':'TREINO';$('contaNome').className='big '+(real?'neg':'');
+ $('contaDesc').textContent=(real?'Dinheiro de verdade na IQ Option.':'Saldo de prática da IQ Option (aparece como conta de treino no app da IQ).')+' Para trocar: Ajustes → Operação → Conta.';
+ let c;try{c=JSON.parse(App.conta())}catch{return}
+ if(c.buscando||!(c.erro||c.em))return;
+ if(c.erro){$('contaSaldos').innerHTML=`<div class="motivo neg">${esc(c.erro)}</div>`;return}
+ const m=c.moeda||'';$('contaSaldos').innerHTML=`<div class="row"><span>Saldo TREINO</span><span>${num(c.treino)} ${esc(m)}</span></div><div class="row"><span>Saldo REAL</span><span>${num(c.real)} ${esc(m)}</span></div><div class="row"><span>Consultado</span><span>${new Date(c.em).toLocaleTimeString('pt-BR')}</span></div>`;
+}
 
 function atualizar(){
  let s;try{s=JSON.parse(App.status())}catch{return}
  rodando=s.rodando;$('pLigado').textContent=rodando?'LIGADO':'DESLIGADO';$('pLigado').className='pill'+(rodando?' on':'');
- $('pConta').textContent=cfg.conta==='real'?'REAL':'TESTNET';$('pConta').className='pill '+(cfg.conta==='real'?'real':'test');
+ $('pConta').textContent=cfg.conta==='real'?'REAL':'TREINO';$('pConta').className='pill '+(cfg.conta==='real'?'real':'test');
  $('btLigar').style.display=rodando?'none':'block';$('btParar').style.display=rodando?'block':'none';
  $('avisoBateria').style.display=App.bateriaLiberada()?'none':'block';
- mostrarErro(s.erro||'');$('simbolo').textContent=cfg.simbolo+' • '+cfg.tempoGrafico;
+ mostrarErro(s.erro||'');$('ativoTitulo').textContent=`${cfg.ativo} • velas ${cfg.tempoGrafico} • expiração ${cfg.expiracaoMin} min`;
  const e=s.estado;
  if(e){
-  $('preco').textContent=num(e.preco);$('motivo').textContent=e.ultimoMotivo||'';
-  $('setup').textContent=(e.setup||'—')+(e.veredito?' • '+e.veredito:'');
-  const p=e.posicao;
-  if(p){const aberto=(e.preco-p.entrada)*p.qtd;$('posicao').innerHTML=`<div class="row"><span>Quantidade</span><span>${p.qtd}</span></div><div class="row"><span>Entrada</span><span>${num(p.entrada)}</span></div><div class="row"><span>Stop</span><span class="neg">${num(p.stop)}</span></div><div class="row"><span>Alvo</span><span class="pos">${num(p.alvo)}</span></div><div class="row"><span>Resultado aberto</span><span class="${aberto>=0?'pos':'neg'}">${sinal(aberto)}</span></div><div class="row"><span>Setup</span><span>${esc(p.setup)}</span></div>`}
-  else $('posicao').innerHTML='<div class="row"><span>Situação</span><span>Sem posição</span></div>';
-  const d=e.dia||{resultado:0,trades:0};$('hojeRes').textContent=sinal(d.resultado);cls($('hojeRes'),d.resultado);$('hojeTrades').textContent=d.trades+' de '+cfg.travas.maximoTradesPorDia;
+  $('preco').textContent=e.preco?(+e.preco).toLocaleString('pt-BR',{maximumFractionDigits:6}):'—';$('motivo').textContent=e.ultimoMotivo||'';
+  $('pPayout').textContent=e.payout?pct(e.payout)+' (mín. '+pct(cfg.payoutMinimo)+')':'—';
+  const o=e.operacao;
+  if(o){const falta=Math.max(0,Math.round((o.expiraEm-Date.now())/1000));$('operacao').innerHTML=`<div class="row"><span>Direção</span><span class="${o.direcao}">${o.direcao==='call'?'CALL ⬆':'PUT ⬇'}</span></div><div class="row"><span>Valor</span><span>${num(o.valor)}</span></div><div class="row"><span>Expira em</span><span>${falta>0?falta+' s':'apurando resultado…'}</span></div><div class="row"><span>Setup</span><span>${esc(o.setup)}</span></div>`}
+  else $('operacao').innerHTML='<div class="row"><span>Situação</span><span>Nenhuma aberta</span></div>';
+  const d=e.dia||{resultado:0,trades:0,ganhos:0,perdas:0};$('hojeRes').textContent=sinal(d.resultado);cls($('hojeRes'),d.resultado);$('hojeTrades').textContent=d.trades+' de '+cfg.travas.maximoTradesPorDia;
+  $('hojeAcerto').textContent=`${d.ganhos||0} / ${d.perdas||0}`+((d.ganhos||0)+(d.perdas||0)?` (${pct((d.ganhos||0)/((d.ganhos||0)+(d.perdas||0)))})`:'');
   $('hojeTrava').textContent=e.travadoHoje?'TRAVADO até 00h UTC':'Liberado';
   const h=(e.historico||[]).slice().reverse();
-  $('trades').innerHTML=h.length?h.map(t=>`<div class="trade"><span class="${t.resultado>=0?'pos':'neg'}">${sinal(t.resultado)}</span> • ${esc(t.setup)} • ${esc(t.motivo)}<small>${new Date(t.em).toLocaleString('pt-BR')} • ${t.qtd} • ${num(t.entrada)} → ${num(t.saida)}</small></div>`).join(''):'<div class="motivo">Nenhum trade ainda.</div>';
+  $('trades').innerHTML=h.length?h.map(t=>`<div class="trade"><span class="${t.resultado>0?'pos':t.resultado<0?'neg':''}">${sinal(t.resultado)}</span> • <span class="${t.direcao}">${t.direcao.toUpperCase()}</span> ${num(t.valor)} • ${esc(t.setup)}<small>${new Date(t.em).toLocaleString('pt-BR')}</small></div>`).join(''):'<div class="motivo">Nenhuma operação ainda.</div>';
  }
  $('log').textContent=(s.log||[]).join('\n')||'Sem registros.';
 }
 
-const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
-$('btTestar').onclick=()=>{$('msgTestar').textContent='Baixando velas e testando… pode levar até 1 minuto.';App.testarEstrategias()};
+$('btTestar').onclick=()=>{if(!JSON.parse(App.logado()).ok){$('msgTestar').textContent='Entre na conta IQ Option em Ajustes primeiro.';return}$('msgTestar').textContent='Baixando velas e testando… pode levar até 1 minuto.';App.testarEstrategias()};
 function desenharTeste(){
  let e;try{e=JSON.parse(App.estudo())}catch{return}
  $('btTestar').disabled=!!e.rodando;$('btTestar').textContent=e.rodando?'Testando…':'▶ Testar as 7 estratégias';
  if(e.rodando)return;if(e.erro){$('msgTestar').textContent='Não deu para testar: '+e.erro;return}
- if(!e.resultados){return}
- const ini=e.resultados.find(r=>r.inicio);$('msgTestar').textContent=`${e.simbolo} • ${e.tempoGrafico} • ${ini?new Date(ini.inicio).toLocaleString('pt-BR')+' a '+new Date(ini.fim).toLocaleString('pt-BR'):''}. ${e.aviso}`;
- const ord=e.resultados.slice().sort((a,b)=>(b.resultado??-1e9)-(a.resultado??-1e9));
- const html=ord.map(r=>r.erro?`<div class="card"><h2>${esc(r.nome)}</h2><div class="motivo">${esc(r.erro)}</div></div>`:
-  `<div class="card"><h2>${esc(r.nome)}${cfg.estrategia===r.estrategia?' • em uso':''}</h2>
-  <div class="row"><span>Resultado</span><span class="${r.resultado>0?'pos':r.resultado<0?'neg':''}">${sinal(r.resultado)}</span></div>
-  <div class="row"><span>Trades • acerto</span><span>${r.trades} • ${pct(r.acerto)}</span></div>
-  <div class="row"><span>Média por trade</span><span>${r.porTrade==null?'—':sinal(r.porTrade)}</span></div>
-  <div class="row"><span>Pior queda • custos</span><span>${num(r.piorQueda)} • ${num(r.custos)}</span></div>
+ if(!e.resultados)return;
+ $('msgTestar').textContent=`${e.ativo} • velas ${e.tempoGrafico} • expiração ${e.expiracaoMin} min • payout ${pct(e.payout)} • ${new Date(e.inicio).toLocaleString('pt-BR')} a ${new Date(e.fim).toLocaleString('pt-BR')}. ${e.aviso}`;
+ const ord=e.resultados.slice().sort((a,b)=>b.resultado-a.resultado);
+ const html=ord.map(r=>`<div class="card"><h2>${esc(r.nome)}${cfg.estrategia===r.estrategia?' • em uso':''}</h2>
+  <div class="row"><span>Resultado (entradas)</span><span class="${r.resultado>0?'pos':r.resultado<0?'neg':''}">${sinal(r.resultado)}</span></div>
+  <div class="row"><span>Operações • acerto</span><span>${r.trades} • ${pct(r.acerto)} ${r.acerto!=null?(r.acerto>e.empate?'<span class="pos">acima do empate</span>':'<span class="neg">abaixo do empate</span>'):''}</span></div>
+  <div class="row"><span>CALL / PUT</span><span>${r.call} / ${r.put}</span></div>
+  <div class="row"><span>Pior sequência de queda</span><span>${num(r.piorQueda)}</span></div>
   ${cfg.estrategia===r.estrategia?'':`<button class="ghost" data-usar="${r.estrategia}">Usar esta estratégia</button>`}</div>`).join('');
  if($('resultadosTeste').dataset.h!==html){$('resultadosTeste').innerHTML=html;$('resultadosTeste').dataset.h=html;
   document.querySelectorAll('[data-usar]').forEach(b=>b.onclick=()=>{const m=App.usarEstrategia(b.dataset.usar);if(m){alert(m);return}carregar();$('resultadosTeste').dataset.h='';desenharTeste()})}
 }
+
 $('btNoticias').onclick=()=>{App.atualizarNoticias();$('nMotivo').textContent='Buscando…'};
-const COR={'muito negativa':'neg','negativa':'neg','positiva':'pos'};
+const COR={'muito negativa':'neg','negativa':'neg','alto impacto':'neg','positiva':'pos'};
 function desenharNoticias(){
  let n;try{n=JSON.parse(App.noticias())}catch{return}
  const d=n.dados,modo=cfg.noticias?.modo||'bloquear';
  if(!d){$('pNoticias').textContent=modo==='desligado'?'Filtro desligado':'Ainda não lidas';return}
  const sit=modo==='desligado'?'Filtro desligado':d.bloquear?'PAUSANDO entradas':'Liberado';
  $('pNoticias').textContent=sit;$('nSituacao').textContent=sit;$('pNoticias').className=$('nSituacao').className=d.bloquear?'neg':'';
- const medo=d.medo?`${d.medo.valor} • ${d.medo.rotulo}`:'—';$('pMedo').textContent=medo;$('nMedo').textContent=medo;
  $('nHora').textContent=new Date(d.atualizadoEm).toLocaleTimeString('pt-BR')+(n.buscando?' • buscando…':'');
  $('nMotivo').textContent=d.motivo+((d.falhas||[]).length?` • fontes fora do ar: ${d.falhas.join(', ')}`:'');
  const it=d.itens||[];
- const html=it.length?it.map(x=>`<div class="trade" data-link="${esc(x.link||'')}"><span class="${COR[x.tipo]||''}">${esc(x.tipo)}</span> • ${esc(x.titulo)}<small>${esc(x.fonte)} • ${new Date(x.em).toLocaleString('pt-BR')}${x.palavras.length?' • '+esc(x.palavras.join(', ')):''}</small></div>`).join(''):'<div class="motivo">Nenhuma manchete sobre a moeda ou o mercado.</div>';
+ const html=it.length?it.map(x=>`<div class="trade" data-link="${esc(x.link||'')}"><span class="${COR[x.tipo]||''}">${esc(x.tipo)}</span> • ${esc(x.titulo)}<small>${esc(x.fonte)} • ${new Date(x.em).toLocaleString('pt-BR')}${x.palavras.length?' • '+esc(x.palavras.join(', ')):''}</small></div>`).join(''):'<div class="motivo">Nenhuma manchete sobre o par.</div>';
  if($('listaNoticias').dataset.h!==html){$('listaNoticias').innerHTML=html;$('listaNoticias').dataset.h=html;document.querySelectorAll('[data-link]').forEach(el=>el.onclick=()=>el.dataset.link&&App.abrirLink(el.dataset.link))}
 }
-$('btConta').onclick=()=>{App.consultarConta();$('contaSaldos').innerHTML='<div class="motivo">Consultando…</div>'};
-function desenharConta(){
- const real=cfg.conta==='real';$('contaNome').textContent=real?'REAL':'TESTNET';$('contaNome').className='big '+(real?'neg':'');
- $('contaDesc').textContent=(real?'Dinheiro de verdade na sua conta Binance.':'Saldo fictício da Binance Spot Testnet. Estas operações não aparecem no app da Binance.')+' Par: '+cfg.simbolo+'. Para trocar: Ajustes → Conta.';
- let c;try{c=JSON.parse(App.conta())}catch{return}
- if(c.buscando||!(c.erro||c.saldos))return;
- if(c.erro){$('contaSaldos').innerHTML=`<div class="motivo neg">${esc(c.erro)}</div>`;return}
- $('contaSaldos').innerHTML=Object.entries(c.saldos).map(([a,v])=>`<div class="row"><span>Saldo ${esc(a)}</span><span>${(+v).toLocaleString('pt-BR',{maximumFractionDigits:8})}</span></div>`).join('')+
-  `<div class="row"><span>Chave pode negociar</span><span class="${c.podeNegociar?'pos':'neg'}">${c.podeNegociar?'Sim':'Não'}</span></div><div class="row"><span>Consultado</span><span>${new Date(c.em).toLocaleTimeString('pt-BR')} • ${c.conta.toUpperCase()}</span></div>`;
-}
-carregar();atualizar();desenharTeste();desenharNoticias();desenharConta();
-if(App.temChaves(cfg.conta))App.consultarConta();
-setInterval(()=>{atualizar();desenharTeste();desenharNoticias();desenharConta()},2000);
+
+carregar();atualizar();desenharLogin();desenharConta();desenharTeste();desenharNoticias();
+setInterval(()=>{atualizar();desenharLogin();desenharConta();desenharTeste();desenharNoticias()},2000);
+if(JSON.parse(App.logado()).ok)App.consultarConta();
 if(!JSON.parse(App.noticias()).dados)App.atualizarNoticias();
 </script>
 </body>

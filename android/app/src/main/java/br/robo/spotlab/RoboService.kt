@@ -33,8 +33,8 @@ object Painel {
 
 /**
  * Serviço em primeiro plano: mantém o robô vivo com a tela apagada.
- * A cada ciclo: busca velas e preço, pergunta ao núcleo o que fazer, executa
- * as ordens na Binance sem pedir confirmação, dentro das travas.
+ * A cada ciclo: busca velas e payout, pergunta ao núcleo o que fazer, abre
+ * as operações na IQ Option sem pedir confirmação, dentro das travas.
  */
 class RoboService : Service() {
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -71,91 +71,99 @@ class RoboService : Service() {
 
     private suspend fun executar() {
         Painel.rodando = true; Painel.erro = ""
+        var iq: IqOption? = null
         try {
             val cfgTxt = arm.config; val cfg = JSONObject(cfgTxt)
             val erros = JSONArray(nucleo.valor("JSON.stringify(Nucleo.validarConfig($cfgTxt))"))
             if (erros.length() > 0) throw RuntimeException(erros.getString(0))
-            val conta = cfg.getString("conta"); val simbolo = cfg.getString("simbolo")
-            val (key, secret) = arm.chaves(conta) ?: throw RuntimeException("Cadastre as chaves da conta $conta em Ajustes.")
-            val bx = Binance(conta, key, secret)
-            val regras = bx.regras(simbolo)
-            val travas = cfg.getJSONObject("travas").toString()
+            val conta = cfg.getString("conta"); val ativo = cfg.getString("ativo"); val ativoId = cfg.getInt("ativoId")
+            val tamanho = mapOf("1m" to 60, "5m" to 300, "15m" to 900).getValue(cfg.getString("tempoGrafico"))
             var estado = arm.estado ?: nucleo.valor("JSON.stringify(Nucleo.estadoNovo())")
             val t = cfg.getJSONObject("travas")
-            avisar("Robô LIGADO • ${conta.uppercase()} • $simbolo • ${cfg.getString("tempoGrafico")} • travas ${t.get("perdaMaximaPorTrade")}/trade, ${t.get("perdaMaximaPorDia")}/dia, ${t.get("valorMaximoPorOrdem")}/ordem", false)
-
-            suspend fun vender(motivo: String) {
-                val livre = bx.saldoLivre(regras.base)
-                val qtd = nucleo.valor("Nucleo.qtdVenda($estado,$livre,${regras.passo})").toDouble()
-                if (qtd <= 0) {
-                    estado = nucleo.chamar("semPosicao", estado).getJSONObject("estado").toString()
-                    avisar("Posição não encontrada no saldo; registro limpo.", true); return
-                }
-                val fill = bx.ordemMercado(simbolo, "SELL", qtd)
-                val r = nucleo.chamar("aposVenda", estado, fill, JSONObject.quote(motivo), travas, System.currentTimeMillis().toString())
-                estado = r.getJSONObject("estado").toString(); arm.estado = estado
-                avisar(r.getString("msg"), true)
-            }
+            iq = Sessao.abrir(arm)
+            val (balanceId, saldoInicial) = iq.saldo(conta)
+            avisar("Robô LIGADO • conta ${if (conta == "real") "REAL" else "TREINO"} (saldo %.2f) • $ativo • velas ${cfg.getString("tempoGrafico")} • expiração ${cfg.getInt("expiracaoMin")} min • %s por operação • perda máx. dia %s".format(
+                saldoInicial, cfg.get("valorOperacao").toString(), t.get("perdaMaximaPorDia").toString()), false)
 
             var noticias: JSONObject? = null; var ultimaNoticia = 0L; var alertaAvisado = 0L
             val modoNoticias = cfg.optJSONObject("noticias")?.optString("modo", "bloquear") ?: "bloquear"
+            var payout = 0.0; var aberto = false; var ultimoPayout = 0L
 
             while (escopo.isActive) {
                 try {
-                    if (pararPedido) {
-                        if (!JSONObject(estado).isNull("posicao")) vender("Botão de parada")
-                        avisar("Robô PARADO pelo botão de parada.", true); break
-                    }
+                    if (iq == null || !iq!!.conectado) { iq?.fechar(); arm.log("Reconectando à IQ Option…"); iq = Sessao.abrir(arm) }
+                    val cli = iq!!
                     val agora = System.currentTimeMillis()
+                    val op = JSONObject(estado).optJSONObject("operacao")
+
+                    if (pararPedido && op == null) { avisar("Robô PARADO pelo botão de parada.", true); break }
+
+                    // operação aberta: espera expirar e lê o resultado pelo saldo
+                    if (op != null) {
+                        val expira = op.getLong("expiraEm")
+                        if (agora < expira + 6000) {
+                            atualizarFixa("EM OPERAÇÃO • ${op.getString("direcao").uppercase()} ${op.get("valor")} • expira ${java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Date(expira))}" + if (pararPedido) " • para depois disso" else "")
+                            delay(1000); continue
+                        }
+                        val (_, saldoDepois) = cli.saldo(conta)
+                        val r = nucleo.chamar("aposFechar", estado, saldoDepois.toString(), cfgTxt, agora.toString())
+                        estado = r.getJSONObject("estado").toString(); arm.estado = estado
+                        avisar(r.getString("msg"), true)
+                        continue
+                    }
+                    if (pararPedido) { avisar("Robô PARADO pelo botão de parada.", true); break }
+
                     if (modoNoticias != "desligado" && agora - ultimaNoticia > 5 * 60_000) {
                         ultimaNoticia = agora
                         try {
-                            val n = Noticias.atualizar(nucleo, arm, regras.base, cfgTxt)
-                            n.remove("itens"); noticias = n
+                            val n = Noticias.atualizar(nucleo, arm, ativo, cfgTxt); n.remove("itens"); noticias = n
                             val em = n.optLong("alertaEm")
-                            if (n.optBoolean("bloquear") && em != alertaAvisado) {
-                                alertaAvisado = em
-                                avisar((if (n.optBoolean("sair")) "Notícia negativa: posição será encerrada e entradas pausadas. " else "Notícia negativa: entradas pausadas. ") + n.optString("alertaTitulo"), true)
-                            }
+                            if (n.optBoolean("bloquear") && em != alertaAvisado) { alertaAvisado = em; avisar("Entradas pausadas: " + n.optString("motivo"), true) }
                         } catch (e: Exception) { arm.log("Notícias indisponíveis: ${e.message}") }
                     }
-                    val velas = bx.velas(simbolo, cfg.getString("tempoGrafico"))
-                    val velas5m = bx.velas(simbolo, "5m")
-                    val preco = bx.preco(simbolo)
-                    val mercado = "{velas:$velas,velas5m:$velas5m,preco:$preco,regras:${regras.json()},noticias:${noticias ?: "null"}}"
-                    val r = nucleo.chamar("ciclo", estado, mercado, cfgTxt, agora.toString())
+                    if (agora - ultimoPayout > 10 * 60_000) { val p = cli.payout(ativoId); payout = p.first; aberto = p.second; ultimoPayout = agora }
+
+                    val velas = cli.velas(ativoId, tamanho, 300)
+                    val sessao = cli.velas(ativoId, 300, 300)
+                    val mercado = "{velas:$velas,sessao:$sessao,payout:$payout,aberto:$aberto,noticias:${noticias ?: "null"}}"
+                    val r = nucleo.chamar("ciclo", estado, mercado, cfgTxt, (cli.agoraServidorSeg() * 1000).toString())
                     estado = r.getJSONObject("estado").toString()
                     val acoes = r.getJSONArray("acoes")
                     for (i in 0 until acoes.length()) {
                         val a = acoes.getJSONObject(i)
-                        if (a.getString("tipo") == "COMPRAR") {
-                            try {
-                                val fill = bx.ordemMercado(simbolo, "BUY", a.getDouble("qtd"))
-                                val c = nucleo.chamar("aposCompra", estado, fill, System.currentTimeMillis().toString())
-                                estado = c.getJSONObject("estado").toString()
-                                avisar(c.getString("msg") + " • perda no stop ≈ %.2f".format(a.getDouble("perdaNoStop")), true)
-                            } catch (e: Exception) {
-                                estado = nucleo.chamar("compraFalhou", estado).getJSONObject("estado").toString()
-                                throw e
-                            }
-                        } else vender(a.getString("motivo"))
+                        try {
+                            val (bid, saldoAntes) = cli.saldo(conta)
+                            if (bid != balanceId) throw RuntimeException("A conta mudou; reinicie o robô.")
+                            val expira = nucleo.valor("Nucleo.expiracaoTurbo(${cli.agoraServidorSeg()},${a.getInt("expiracaoMin")})").toDouble().toLong()
+                            val id = cli.abrirTurbo(ativoId, a.getString("direcao"), a.getDouble("valor"), expira, balanceId)
+                            val info = JSONObject().put("id", id).put("expiraSeg", expira).put("saldoAntes", saldoAntes)
+                                .put("preco", JSONObject(estado).optDouble("preco", 0.0))
+                            val c = nucleo.chamar("aposAbrir", estado, info.toString(), System.currentTimeMillis().toString())
+                            estado = c.getJSONObject("estado").toString()
+                            avisar(c.getString("msg"), true)
+                        } catch (e: Exception) {
+                            estado = nucleo.chamar("aberturaFalhou", estado).getJSONObject("estado").toString()
+                            throw e
+                        }
                     }
                     arm.estado = estado; Painel.erro = ""; Painel.atualizadoEm = System.currentTimeMillis()
                     val e = JSONObject(estado)
-                    atualizarFixa(if (e.isNull("posicao")) "Sem posição • $preco • ${e.optString("ultimoMotivo")}"
-                        else "EM POSIÇÃO • preço $preco • ${e.optString("ultimoMotivo")}")
-                    delay(cfg.optLong("intervaloChecagemSeg", 5).coerceIn(2, 60) * 1000)
+                    atualizarFixa("${if (conta == "real") "REAL" else "TREINO"} • $ativo ${e.optDouble("preco")} • payout ${(payout * 100).toInt()}% • ${e.optString("ultimoMotivo")}")
+                    delay(cfg.optLong("intervaloChecagemSeg", 3).coerceIn(2, 60) * 1000)
+                } catch (e: IqOption.SessaoInvalida) {
+                    throw e
                 } catch (e: Exception) {
                     arm.estado = estado
                     Painel.erro = e.message ?: e.toString(); arm.log("Erro: ${Painel.erro}")
                     atualizarFixa("Erro, tentando de novo: ${Painel.erro}")
-                    delay(15000)
+                    if (iq?.conectado != true) { iq?.fechar(); iq = null }
+                    delay(10000)
                 }
             }
         } catch (e: Exception) {
-            Painel.erro = e.message ?: e.toString(); avisar("Robô não iniciou: ${Painel.erro}", true)
+            Painel.erro = e.message ?: e.toString(); avisar("Robô parou: ${Painel.erro}", true)
         } finally {
-            arm.ligado = false; Painel.rodando = false; encerrar()
+            iq?.fechar(); arm.ligado = false; Painel.rodando = false; encerrar()
         }
     }
 
@@ -181,7 +189,7 @@ class RoboService : Service() {
         return NotificationCompat.Builder(this, CANAL_FIXO).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("Robô Spot Lab ligado").setContentText(texto).setStyle(NotificationCompat.BigTextStyle().bigText(texto))
             .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(abrirApp())
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "PARAR (vende e desliga)", parar).build()
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "PARAR", parar).build()
     }
 
     private fun atualizarFixa(texto: String) = getSystemService(NotificationManager::class.java).notify(ID_FIXA, notificacaoFixa(texto))

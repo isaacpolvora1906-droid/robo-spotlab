@@ -55,6 +55,32 @@ export function lerFeed(xml, fonte) {
   return out;
 }
 
+// Forex: eventos de alto impacto que costumam dar movimentos bruscos.
+const IMPACTO = ['interest rate', 'rate decision', 'rate cut', 'rate hike', 'raises rates', 'cuts rates', 'holds rates',
+  'nonfarm', 'non-farm', 'payrolls', 'nfp ', 'cpi ', 'inflation data', 'inflation report', 'gdp ', 'fomc', 'powell',
+  'lagarde', 'bailey', 'ueda', 'press conference', 'intervention', 'emergency', 'flash crash', 'juros', 'copom',
+  'payroll', 'inflação', 'pib ', 'intervenção', 'decisão de juros'];
+const MOEDAS = {
+  USD: ['usd', 'dollar', 'dólar', 'fed ', 'fomc', 'powell', 'us ', 'u.s.', 'treasury', 'nonfarm', 'payrolls', 'eua'],
+  EUR: ['eur', 'euro', 'ecb', 'bce', 'lagarde', 'eurozone', 'zona do euro'],
+  GBP: ['gbp', 'pound', 'sterling', 'boe ', 'bank of england', 'bailey', 'libra'],
+  JPY: ['jpy', 'yen', 'iene', 'boj ', 'bank of japan', 'ueda'],
+  AUD: ['aud', 'aussie', 'rba ', 'reserve bank of australia'],
+  CAD: ['cad', 'loonie', 'boc ', 'bank of canada'],
+  CHF: ['chf', 'franc', 'snb ', 'swiss national bank'],
+  NZD: ['nzd', 'kiwi', 'rbnz'],
+};
+export const ehForex = ativo => /^[A-Z]{6}(-OTC)?$/.test(ativo) && !!MOEDAS[ativo.slice(0, 3)] && !!MOEDAS[ativo.slice(3, 6)];
+
+export function classificarForex(titulo, ativo) {
+  const t = ' ' + titulo.toLowerCase() + ' ';
+  const par = [ativo.slice(0, 3), ativo.slice(3, 6)];
+  const relevante = par.some(m => MOEDAS[m].some(w => tem(t, w)));
+  const palavras = IMPACTO.filter(w => tem(t, w)).map(w => w.trim());
+  const tipo = !relevante ? 'outra' : palavras.length ? 'alto impacto' : 'neutra';
+  return {nota: palavras.length ? -3 : 0, tipo, relevante, sobreAtivo: relevante, palavras};
+}
+
 /** Pontua uma manchete para a moeda base (ex.: BTC). */
 export function classificar(titulo, base) {
   const t = ' ' + titulo.toLowerCase() + ' ';
@@ -81,21 +107,27 @@ export function avaliarNoticias(feeds, base, cfg, agora, medo = null) {
   for (const f of feeds || []) for (const n of lerFeed(f.xml, f.fonte)) {
     const chave = n.titulo.toLowerCase().slice(0, 80);
     if (vistos.has(chave) || n.em > agora + 600000) continue; vistos.add(chave);
-    itens.push({...n, ...classificar(n.titulo, base)});
+    itens.push({...n, ...(ehForex(base) ? classificarForex(n.titulo, base) : classificar(n.titulo, base))});
   }
   itens.sort((a, b) => b.em - a.em);
   const recentes = itens.filter(n => agora - n.em <= janela);
-  const alerta = recentes.find(n => n.tipo === 'muito negativa');
+  const alerta = recentes.find(n => n.tipo === 'muito negativa' || n.tipo === 'alto impacto');
   const bloquear = modo !== 'desligado' && !!alerta;
   return {
     modo, bloquear, sair: bloquear && modo === 'sair',
-    motivo: alerta ? `Notícia negativa há ${Math.max(1, Math.round((agora - alerta.em) / 60000))} min: ${alerta.titulo}` : 'Nenhuma notícia forte contra na última ' + (janela / 3600000 >= 1 ? `${janela / 3600000} h` : `${janela / 60000} min`),
+    motivo: alerta ? `${alerta.tipo === 'alto impacto' ? 'Notícia de alto impacto' : 'Notícia negativa'} há ${Math.max(1, Math.round((agora - alerta.em) / 60000))} min: ${alerta.titulo}` : 'Nenhuma notícia forte na última ' + (janela / 3600000 >= 1 ? `${janela / 3600000} h` : `${janela / 60000} min`),
     alertaEm: alerta?.em || 0, alertaTitulo: alerta?.titulo || '',
     medo, atualizadoEm: agora,
     itens: itens.filter(n => n.relevante).slice(0, 40).map(({titulo, link, em, fonte, tipo, nota, palavras}) => ({titulo, link, em, fonte, tipo, nota, palavras})),
   };
 }
 
+export const FEEDS_FOREX = [
+  {fonte: 'FXStreet', url: 'https://www.fxstreet.com/rss/news'},
+  {fonte: 'ForexLive', url: 'https://www.forexlive.com/feed/news'},
+  {fonte: 'Investing.com', url: 'https://www.investing.com/rss/news_1.rss'},
+];
+export const feedsPara = ativo => ehForex(ativo) ? FEEDS_FOREX : FEEDS;
 export const FEEDS = [
   {fonte: 'Cointelegraph Brasil', url: 'https://br.cointelegraph.com/rss'},
   {fonte: 'Cointelegraph', url: 'https://cointelegraph.com/rss'},

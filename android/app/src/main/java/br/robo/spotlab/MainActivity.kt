@@ -27,17 +27,12 @@ class MainActivity : Activity() {
     private lateinit var arm: Armazem
     private lateinit var nucleo: Nucleo
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    @Volatile private var estudo: String = "{}"
-    @Volatile private var contaInfo: String = "{}"
+    @Volatile private var estudo = "{}"
+    @Volatile private var contaInfo = "{}"
+    @Volatile private var login = "{}"
     @Volatile private var buscandoNoticias = false
-
-    override fun onDestroy() { escopo.cancel(); nucleo.fechar(); super.onDestroy() }
-
-    private fun moedaBase(simbolo: String): String {
-        for (q in listOf("FDUSD", "USDT", "USDC", "BUSD", "BRL", "EUR", "TRY", "BTC", "ETH", "BNB"))
-            if (simbolo.endsWith(q) && simbolo.length > q.length) return simbolo.removeSuffix(q)
-        return simbolo
-    }
+    private var token2fa: String? = null
+    private var loginPendente: Pair<String, String>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,21 +49,73 @@ class MainActivity : Activity() {
         setContentView(web)
     }
 
+    override fun onDestroy() { escopo.cancel(); nucleo.fechar(); super.onDestroy() }
+
     inner class Ponte {
         @JavascriptInterface fun config(): String = arm.config
         @JavascriptInterface fun salvarConfig(json: String): String {
             if (Painel.rodando) return "Pare o robô antes de mudar os ajustes."
             return try { JSONObject(json); arm.config = json; "" } catch (e: Exception) { "Ajustes inválidos." }
         }
-        @JavascriptInterface fun salvarChaves(conta: String, key: String, secret: String): String {
-            if (key.length < 20 || secret.length < 20) return "Chave ou segredo curto demais."
-            arm.salvarChaves(conta, key, secret); return ""
-        }
-        @JavascriptInterface fun temChaves(conta: String): Boolean = arm.chaves(conta) != null
 
-        @JavascriptInterface fun iniciar() {
-            startForegroundService(Intent(this@MainActivity, RoboService::class.java))
+        // ---------- login IQ Option ----------
+        @JavascriptInterface fun logado(): String = JSONObject().put("ok", arm.ssid != null).put("email", arm.email ?: "").toString()
+        @JavascriptInterface fun entrar(email: String, senha: String) {
+            if (email.isBlank() || senha.isBlank()) { login = JSONObject().put("erro", "Preencha e-mail e senha.").toString(); return }
+            login = JSONObject().put("buscando", true).toString()
+            escopo.launch {
+                login = try {
+                    val (estado, valor) = withContext(Dispatchers.IO) { IqOption.entrar(email.trim(), senha) }
+                    if (estado == "2fa") {
+                        token2fa = valor; loginPendente = email.trim() to senha
+                        JSONObject().put("pedeCodigo", true).toString()
+                    } else { arm.salvarLogin(email, senha, valor); JSONObject().put("ok", true).toString() }
+                } catch (e: Exception) { JSONObject().put("erro", e.message ?: e.toString()).toString() }
+            }
         }
+        @JavascriptInterface fun confirmarCodigo(codigo: String) {
+            val p = loginPendente; val tk = token2fa
+            if (p == null || tk == null) { login = JSONObject().put("erro", "Entre de novo com e-mail e senha.").toString(); return }
+            login = JSONObject().put("buscando", true).toString()
+            escopo.launch {
+                login = try {
+                    val ssid = withContext(Dispatchers.IO) { IqOption.confirmarCodigo(p.first, p.second, codigo, tk) }
+                    arm.salvarLogin(p.first, p.second, ssid); loginPendente = null; token2fa = null
+                    JSONObject().put("ok", true).toString()
+                } catch (e: Exception) { JSONObject().put("erro", e.message ?: e.toString()).put("pedeCodigo", true).toString() }
+            }
+        }
+        @JavascriptInterface fun estadoLogin(): String = login
+        @JavascriptInterface fun sair(): String {
+            if (Painel.rodando) return "Pare o robô antes de sair."
+            arm.sair(); login = "{}"; contaInfo = "{}"; return ""
+        }
+
+        // ---------- conta ----------
+        @JavascriptInterface fun consultarConta() {
+            if (JSONObject(contaInfo).optBoolean("buscando")) return
+            contaInfo = JSONObject().put("buscando", true).toString()
+            escopo.launch {
+                contaInfo = try {
+                    val iq = Sessao.abrir(arm)
+                    try {
+                        val s = iq.saldos(); val out = JSONObject()
+                        for (i in 0 until s.length()) {
+                            val b = s.getJSONObject(i)
+                            when (b.optInt("type")) {
+                                1 -> out.put("real", b.getDouble("amount")).put("moeda", b.optString("currency"))
+                                4 -> out.put("treino", b.getDouble("amount"))
+                            }
+                        }
+                        out.put("em", System.currentTimeMillis()).toString()
+                    } finally { iq.fechar() }
+                } catch (e: Exception) { JSONObject().put("erro", e.message ?: e.toString()).toString() }
+            }
+        }
+        @JavascriptInterface fun conta(): String = contaInfo
+
+        // ---------- robô ----------
+        @JavascriptInterface fun iniciar() { startForegroundService(Intent(this@MainActivity, RoboService::class.java)) }
         @JavascriptInterface fun parar() {
             if (Painel.rodando) startService(Intent(this@MainActivity, RoboService::class.java).setAction(RoboService.ACAO_PARAR))
             else arm.ligado = false
@@ -76,54 +123,38 @@ class MainActivity : Activity() {
         @JavascriptInterface fun zerarHistorico(): String {
             if (Painel.rodando) return "Pare o robô antes."
             val e = arm.estado?.let { JSONObject(it) }
-            if (e != null && !e.isNull("posicao")) return "Existe posição aberta. Pare o robô (ele vende) antes de zerar."
+            if (e != null && !e.isNull("operacao")) return "Existe operação aberta. Espere ela expirar."
             arm.estado = null; return ""
         }
-
         @JavascriptInterface fun status(): String = JSONObject()
             .put("rodando", Painel.rodando).put("erro", Painel.erro).put("atualizadoEm", Painel.atualizadoEm)
             .put("estado", arm.estado?.let { JSONObject(it) } ?: JSONObject.NULL)
             .put("log", JSONArray(arm.ultimasLinhas(80))).toString()
 
-        /** Time Machine: baixa ~3,5 dias (5m) de velas reais e testa as 7 estratégias. */
+        // ---------- Time Machine ----------
         @JavascriptInterface fun testarEstrategias() {
             if (JSONObject(estudo).optBoolean("rodando")) return
             estudo = JSONObject().put("rodando", true).toString()
             escopo.launch {
                 estudo = try {
-                    val cfgTxt = arm.config; val cfg = JSONObject(cfgTxt); val sim = cfg.getString("simbolo")
-                    val (velas, velas5m) = withContext(Dispatchers.IO) {
-                        Web.velasPublicas(sim, cfg.getString("tempoGrafico")) to Web.velasPublicas(sim, "5m")
-                    }
-                    val r = nucleo.chamar("estudar", velas, velas5m, cfgTxt, System.currentTimeMillis().toString())
-                    r.put("rodando", false).toString()
-                } catch (e: Exception) {
-                    JSONObject().put("rodando", false).put("erro", e.message ?: e.toString()).toString()
-                }
+                    val cfgTxt = arm.config; val cfg = JSONObject(cfgTxt); val id = cfg.getInt("ativoId")
+                    val tam = mapOf("1m" to 60, "5m" to 300, "15m" to 900).getValue(cfg.getString("tempoGrafico"))
+                    val iq = Sessao.abrir(arm)
+                    val (velas, sessao, payout) = try {
+                        Triple(iq.velas(id, tam, 1000), iq.velas(id, 300, 1000), iq.payout(id).first)
+                    } finally { iq.fechar() }
+                    val p = if (payout > 0) payout else 0.85
+                    nucleo.chamar("estudar", velas, sessao, cfgTxt, p.toString()).put("rodando", false).toString()
+                } catch (e: Exception) { JSONObject().put("rodando", false).put("erro", e.message ?: e.toString()).toString() }
             }
         }
         @JavascriptInterface fun estudo(): String = estudo
-
-        /** Consulta a conta Binance das chaves cadastradas: tipo, saldos e permissão de negociar. */
-        @JavascriptInterface fun consultarConta() {
-            if (JSONObject(contaInfo).optBoolean("buscando")) return
-            contaInfo = JSONObject().put("buscando", true).toString()
-            escopo.launch {
-                contaInfo = try {
-                    val cfg = JSONObject(arm.config); val conta = cfg.getString("conta"); val sim = cfg.getString("simbolo")
-                    val (k, sec) = arm.chaves(conta) ?: throw RuntimeException("Nenhuma chave cadastrada para a conta $conta.")
-                    val base = moedaBase(sim); val cot = sim.removePrefix(base)
-                    val r = withContext(Dispatchers.IO) { Binance(conta, k, sec).saldos(listOf(base, cot)) }
-                    r.put("conta", conta).put("base", base).put("cotacao", cot).put("em", System.currentTimeMillis()).toString()
-                } catch (e: Exception) { JSONObject().put("erro", e.message ?: e.toString()).toString() }
-            }
-        }
-        @JavascriptInterface fun conta(): String = contaInfo
         @JavascriptInterface fun usarEstrategia(id: String): String {
             if (Painel.rodando) return "Pare o robô antes de trocar a estratégia."
             val c = JSONObject(arm.config); c.put("estrategia", id); arm.config = c.toString(); return ""
         }
 
+        // ---------- notícias ----------
         @JavascriptInterface fun noticias(): String = JSONObject()
             .put("buscando", buscandoNoticias).put("dados", arm.noticias?.let { JSONObject(it) } ?: JSONObject.NULL).toString()
         @JavascriptInterface fun atualizarNoticias() {
@@ -132,16 +163,15 @@ class MainActivity : Activity() {
             escopo.launch {
                 try {
                     val cfgTxt = arm.config
-                    val base = moedaBase(JSONObject(cfgTxt).getString("simbolo"))
-                    withContext(Dispatchers.IO) { Noticias.atualizar(nucleo, arm, base, cfgTxt) }
+                    withContext(Dispatchers.IO) { Noticias.atualizar(nucleo, arm, JSONObject(cfgTxt).getString("ativo"), cfgTxt) }
                 } catch (e: Exception) { arm.log("Notícias indisponíveis: ${e.message}") }
                 finally { buscandoNoticias = false }
             }
         }
 
+        // ---------- sistema ----------
         @JavascriptInterface fun bateriaLiberada(): Boolean =
             (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
-
         @SuppressLint("BatteryLife")
         @JavascriptInterface fun liberarBateria() {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))

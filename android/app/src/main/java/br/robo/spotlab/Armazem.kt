@@ -18,11 +18,11 @@ class Armazem(private val ctx: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
     }
-    private val arqEstado = File(ctx.filesDir, "estado.json")
+    private val arqEstado = File(ctx.filesDir, "estado-iq.json")
     private val arqLog = File(ctx.filesDir, "log.txt")
 
     var config: String
-        get() = prefs.getString("config", CONFIG_PADRAO) ?: CONFIG_PADRAO
+        get() = prefs.getString("config", null)?.takeIf { it.contains("\"ativoId\"") } ?: CONFIG_PADRAO // config antiga (Binance) volta ao padrão
         set(v) = prefs.edit().putString("config", v).apply()
 
     /** Ligado = o usuário quer o robô rodando (usado para religar após o sistema matar o serviço). */
@@ -30,13 +30,14 @@ class Armazem(private val ctx: Context) {
         get() = prefs.getBoolean("ligado", false)
         set(v) = prefs.edit().putBoolean("ligado", v).apply()
 
-    fun salvarChaves(conta: String, key: String, secret: String) =
-        seguro.edit().putString("key_$conta", key.trim()).putString("secret_$conta", secret.trim()).apply()
-
-    fun chaves(conta: String): Pair<String, String>? {
-        val k = seguro.getString("key_$conta", null); val s = seguro.getString("secret_$conta", null)
-        return if (k.isNullOrBlank() || s.isNullOrBlank()) null else k to s
-    }
+    /** Login da IQ Option, guardado criptografado no celular. */
+    fun salvarLogin(email: String, senha: String, ssid: String) =
+        seguro.edit().putString("email", email.trim()).putString("senha", senha).putString("ssid", ssid).apply()
+    fun salvarSsid(ssid: String) = seguro.edit().putString("ssid", ssid).apply()
+    val email: String? get() = seguro.getString("email", null)
+    val senha: String? get() = seguro.getString("senha", null)
+    val ssid: String? get() = seguro.getString("ssid", null)?.takeIf { it.isNotBlank() }
+    fun sair() = seguro.edit().clear().apply()
 
     var estado: String?
         get() = if (arqEstado.exists()) arqEstado.readText() else null
@@ -60,6 +61,6 @@ class Armazem(private val ctx: Context) {
     fun ultimasLinhas(n: Int): List<String> = if (arqLog.exists()) arqLog.readLines().takeLast(n).reversed() else emptyList()
 
     companion object {
-        const val CONFIG_PADRAO = """{"conta":"testnet","confirmoReal":false,"simbolo":"BTCUSDT","tempoGrafico":"5m","estrategia":"structure","travas":{"perdaMaximaPorTrade":5,"perdaMaximaPorDia":20,"valorMaximoPorOrdem":50,"maximoTradesPorDia":10},"pausaEntreTradesSeg":300,"tempoMaximoPosicaoSeg":3600,"intervaloChecagemSeg":5,"noticias":{"modo":"bloquear","janelaMin":60}}"""
+        const val CONFIG_PADRAO = """{"conta":"treino","confirmoReal":false,"ativo":"EURUSD-OTC","ativoId":76,"tempoGrafico":"1m","expiracaoMin":3,"valorOperacao":2,"payoutMinimo":0.75,"estrategia":"structure","travas":{"perdaMaximaPorDia":10,"valorMaximoPorOrdem":5,"maximoTradesPorDia":20},"pausaEntreTradesSeg":60,"intervaloChecagemSeg":3,"noticias":{"modo":"bloquear","janelaMin":30}}"""
     }
 }
