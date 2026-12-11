@@ -22,7 +22,7 @@ label{display:block;color:var(--dim);font-size:13px;margin:12px 0 4px}input,sele
 .aviso{background:#2c2410;border:1px solid #574616;color:var(--warn);border-radius:10px;padding:10px;font-size:13px;margin-top:10px}
 .erro{background:#3d1620;border:1px solid #6b2333;color:#ffc2cc;border-radius:10px;padding:10px;font-size:14px;margin:10px 0;display:none}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#111820;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav a{flex:1;text-align:center;padding:14px 0;color:var(--dim);text-decoration:none;font-weight:600}nav a.ativo{color:var(--acc)}
+nav a{flex:1;text-align:center;padding:14px 0;font-size:13px;color:var(--dim);text-decoration:none;font-weight:600}nav a.ativo{color:var(--acc)}
 .aba{display:none}.aba.ativa{display:block}.log{font:12px/1.5 ui-monospace,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-word}
 .trade{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.trade:first-child{border-top:0}.trade small{color:var(--dim);display:block}
 .msg{font-size:14px;margin-top:8px;min-height:1em}
@@ -49,10 +49,12 @@ nav a{flex:1;text-align:center;padding:14px 0;color:var(--dim);text-decoration:n
   <div class="row"><span>Trades</span><span id="hojeTrades">0</span></div>
   <div class="row"><span>Travas</span><span id="hojeTrava">Liberado</span></div>
   <div class="row"><span>Setup / leitura</span><span id="setup">—</span></div>
+  <div class="row"><span>Notícias</span><span id="pNoticias">—</span></div>
+  <div class="row"><span>Medo e ganância</span><span id="pMedo">—</span></div>
  </div>
  <button id="btLigar" class="go">▶ Ligar robô</button>
  <button id="btParar" class="stop" style="display:none">■ PARAR (vende a posição e desliga)</button>
- <div id="avisoBateria" class="aviso" style="display:none">O Android pode fechar o robô para economizar bateria e deixar a posição sem stop. <button class="ghost" id="btBateria">Liberar uso de bateria</button></div>
+ <div id="avisoBateria" class="aviso" style="display:none">Para rodar com a tela bloqueada, o app precisa de bateria sem restrição. Sem isso, o Android pode fechar o robô e deixar a posição sem stop. <button class="ghost" id="btBateria">Liberar uso de bateria</button></div>
  <div class="aviso">O robô envia ordens sozinho, sem pedir confirmação. O stop é vigiado pelo app e não fica registrado na Binance: sem internet ou com o celular desligado, a posição fica sem proteção.</div>
 </section>
 
@@ -86,6 +88,9 @@ nav a{flex:1;text-align:center;padding:14px 0;color:var(--dim);text-decoration:n
    <div><label>Pausa entre trades (s)</label><input id="pausaEntreTradesSeg" type="number" inputmode="numeric" min="0"></div>
    <div><label>Tempo máx. em posição (s)</label><input id="tempoMaximoPosicaoSeg" type="number" inputmode="numeric" min="0"></div>
   </div>
+  <label>Filtro de notícias</label>
+  <select id="noticiasModo"><option value="bloquear">Pausar entradas com notícia muito negativa</option><option value="sair">Pausar entradas e vender a posição</option><option value="desligado">Desligado</option></select>
+  <label>Notícia vale por (min)</label><input id="noticiasJanela" type="number" inputmode="numeric" min="10" max="720">
   <label>Checar o mercado a cada (s)</label><input id="intervaloChecagemSeg" type="number" inputmode="numeric" min="2" max="60">
   <button id="btSalvar">Salvar ajustes</button><div class="msg" id="msgAjustes"></div>
  </div>
@@ -99,13 +104,36 @@ nav a{flex:1;text-align:center;padding:14px 0;color:var(--dim);text-decoration:n
  </div>
 </section>
 
+<section id="aba-testar" class="aba">
+ <div class="card">
+  <h2>Testar estratégias (Time Machine)</h2>
+  <div class="motivo">Roda as 7 estratégias do Spot Lab nas últimas ~1.000 velas reais do par e do tempo gráfico escolhidos em Ajustes. Não envia ordens.</div>
+  <button id="btTestar">▶ Testar as 7 estratégias</button>
+  <div class="msg" id="msgTestar"></div>
+ </div>
+ <div id="resultadosTeste"></div>
+</section>
+
+<section id="aba-noticias" class="aba">
+ <div class="card">
+  <h2>Filtro de notícias</h2>
+  <div class="row"><span>Situação</span><span id="nSituacao">—</span></div>
+  <div class="row"><span>Medo e ganância</span><span id="nMedo">—</span></div>
+  <div class="row"><span>Atualizado</span><span id="nHora">—</span></div>
+  <div class="motivo" id="nMotivo"></div>
+  <button class="ghost" id="btNoticias">Atualizar notícias agora</button>
+  <div class="motivo">Manchetes de Cointelegraph, CoinDesk e Decrypt. A classificação é por palavras-chave (hack, falência, proibição, queda forte…): não entende ironia nem contexto.</div>
+ </div>
+ <div class="card"><h2>Manchetes sobre a moeda e o mercado</h2><div id="listaNoticias"><div class="motivo">Toque em atualizar.</div></div></div>
+</section>
+
 <section id="aba-historico" class="aba">
  <div class="card"><h2>Trades</h2><div id="trades"><div class="motivo">Nenhum trade ainda.</div></div></div>
  <div class="card"><h2>Registro</h2><div class="log" id="log"></div></div>
  <button class="ghost" id="btZerar">Zerar histórico e estado</button><div class="msg" id="msgZerar"></div>
 </section>
 </main>
-<nav><a href="#" data-aba="painel" class="ativo">Painel</a><a href="#" data-aba="ajustes">Ajustes</a><a href="#" data-aba="historico">Histórico</a></nav>
+<nav><a href="#" data-aba="painel" class="ativo">Painel</a><a href="#" data-aba="testar">Testar</a><a href="#" data-aba="noticias">Notícias</a><a href="#" data-aba="historico">Histórico</a><a href="#" data-aba="ajustes">Ajustes</a></nav>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -123,6 +151,7 @@ function carregar(){
  cfg=JSON.parse(App.config());
  $('conta').value=cfg.conta;$('confirmoReal').checked=!!cfg.confirmoReal;$('simboloIn').value=cfg.simbolo;$('tempoGrafico').value=cfg.tempoGrafico;$('estrategia').value=cfg.estrategia;
  for(const k of CAMPOS_TRAVA)$(k).value=cfg.travas[k];for(const k of CAMPOS_GERAIS)$(k).value=cfg[k];
+ $('noticiasModo').value=cfg.noticias?.modo||'bloquear';$('noticiasJanela').value=cfg.noticias?.janelaMin||60;
  contaMudou();
 }
 function contaMudou(){const c=$('conta').value;$('blocoReal').style.display=c==='real'?'block':'none';$('contaChave').textContent=c;$('estadoChaves').textContent=App.temChaves(c)?'Chaves cadastradas para esta conta.':'Nenhuma chave cadastrada para esta conta.';$('btTestnet').style.display=c==='testnet'?'block':'none'}
@@ -130,6 +159,7 @@ $('conta').onchange=contaMudou;
 function ler(){
  const n={conta:$('conta').value,confirmoReal:$('confirmoReal').checked,simbolo:$('simboloIn').value.trim().toUpperCase(),tempoGrafico:$('tempoGrafico').value,estrategia:$('estrategia').value,travas:{}};
  for(const k of CAMPOS_TRAVA)n.travas[k]=Number($(k).value);for(const k of CAMPOS_GERAIS)n[k]=Number($(k).value);
+ n.noticias={modo:$('noticiasModo').value,janelaMin:Math.min(720,Math.max(10,Number($('noticiasJanela').value)||60))};
  const erros=[];if(!/^[A-Z0-9]{5,20}$/.test(n.simbolo))erros.push('Par inválido (ex.: BTCUSDT).');
  for(const k of CAMPOS_TRAVA)if(!(n.travas[k]>0))erros.push('Todas as travas precisam ser maiores que zero.');
  if(n.travas.perdaMaximaPorTrade>n.travas.perdaMaximaPorDia)erros.push('A perda por trade não pode ser maior que a perda do dia.');
@@ -140,7 +170,7 @@ function ler(){
 $('btSalvar').onclick=()=>{const {n,erros}=ler();if(erros.length){$('msgAjustes').textContent=erros[0];return}const e=App.salvarConfig(JSON.stringify(n));$('msgAjustes').textContent=e||'Ajustes salvos.';if(!e)cfg=n;atualizar()};
 $('btChaves').onclick=()=>{const e=App.salvarChaves($('conta').value,$('apiKey').value,$('apiSecret').value);$('msgChaves').textContent=e||'Chaves salvas.';if(!e){$('apiKey').value='';$('apiSecret').value='';contaMudou()}};
 $('btTestnet').onclick=()=>App.abrirLink('https://testnet.binance.vision/');
-$('btLigar').onclick=()=>{if(!App.temChaves(cfg.conta)){mostrarErro('Cadastre as chaves da conta '+cfg.conta+' em Ajustes.');return}if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;App.iniciar();setTimeout(atualizar,800)};
+$('btLigar').onclick=()=>{if(!App.bateriaLiberada()&&confirm('Para o robô continuar com a tela bloqueada, libere o uso de bateria sem restrição. Abrir agora?')){App.liberarBateria();return}if(!App.temChaves(cfg.conta)){mostrarErro('Cadastre as chaves da conta '+cfg.conta+' em Ajustes.');return}if(cfg.conta==='real'&&!confirm('Ligar o robô na conta REAL? Ele vai operar dinheiro de verdade sem pedir confirmação.'))return;App.iniciar();setTimeout(atualizar,800)};
 $('btParar').onclick=()=>{if(confirm('Parar o robô? Se houver posição aberta, ela será vendida a mercado.')){App.parar();setTimeout(atualizar,800)}};
 $('btBateria').onclick=()=>App.liberarBateria();
 $('btZerar').onclick=()=>{if(!confirm('Apagar histórico e estado do robô?'))return;const e=App.zerarHistorico();$('msgZerar').textContent=e||'Zerado.';atualizar()};
@@ -167,7 +197,44 @@ function atualizar(){
  }
  $('log').textContent=(s.log||[]).join('\n')||'Sem registros.';
 }
-carregar();atualizar();setInterval(atualizar,2000);
+
+const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
+$('btTestar').onclick=()=>{$('msgTestar').textContent='Baixando velas e testando… pode levar até 1 minuto.';App.testarEstrategias()};
+function desenharTeste(){
+ let e;try{e=JSON.parse(App.estudo())}catch{return}
+ $('btTestar').disabled=!!e.rodando;$('btTestar').textContent=e.rodando?'Testando…':'▶ Testar as 7 estratégias';
+ if(e.rodando)return;if(e.erro){$('msgTestar').textContent='Não deu para testar: '+e.erro;return}
+ if(!e.resultados){return}
+ const ini=e.resultados.find(r=>r.inicio);$('msgTestar').textContent=`${e.simbolo} • ${e.tempoGrafico} • ${ini?new Date(ini.inicio).toLocaleString('pt-BR')+' a '+new Date(ini.fim).toLocaleString('pt-BR'):''}. ${e.aviso}`;
+ const ord=e.resultados.slice().sort((a,b)=>(b.resultado??-1e9)-(a.resultado??-1e9));
+ const html=ord.map(r=>r.erro?`<div class="card"><h2>${esc(r.nome)}</h2><div class="motivo">${esc(r.erro)}</div></div>`:
+  `<div class="card"><h2>${esc(r.nome)}${cfg.estrategia===r.estrategia?' • em uso':''}</h2>
+  <div class="row"><span>Resultado</span><span class="${r.resultado>0?'pos':r.resultado<0?'neg':''}">${sinal(r.resultado)}</span></div>
+  <div class="row"><span>Trades • acerto</span><span>${r.trades} • ${pct(r.acerto)}</span></div>
+  <div class="row"><span>Média por trade</span><span>${r.porTrade==null?'—':sinal(r.porTrade)}</span></div>
+  <div class="row"><span>Pior queda • custos</span><span>${num(r.piorQueda)} • ${num(r.custos)}</span></div>
+  ${cfg.estrategia===r.estrategia?'':`<button class="ghost" data-usar="${r.estrategia}">Usar esta estratégia</button>`}</div>`).join('');
+ if($('resultadosTeste').dataset.h!==html){$('resultadosTeste').innerHTML=html;$('resultadosTeste').dataset.h=html;
+  document.querySelectorAll('[data-usar]').forEach(b=>b.onclick=()=>{const m=App.usarEstrategia(b.dataset.usar);if(m){alert(m);return}carregar();$('resultadosTeste').dataset.h='';desenharTeste()})}
+}
+$('btNoticias').onclick=()=>{App.atualizarNoticias();$('nMotivo').textContent='Buscando…'};
+const COR={'muito negativa':'neg','negativa':'neg','positiva':'pos'};
+function desenharNoticias(){
+ let n;try{n=JSON.parse(App.noticias())}catch{return}
+ const d=n.dados,modo=cfg.noticias?.modo||'bloquear';
+ if(!d){$('pNoticias').textContent=modo==='desligado'?'Filtro desligado':'Ainda não lidas';return}
+ const sit=modo==='desligado'?'Filtro desligado':d.bloquear?'PAUSANDO entradas':'Liberado';
+ $('pNoticias').textContent=sit;$('nSituacao').textContent=sit;$('pNoticias').className=$('nSituacao').className=d.bloquear?'neg':'';
+ const medo=d.medo?`${d.medo.valor} • ${d.medo.rotulo}`:'—';$('pMedo').textContent=medo;$('nMedo').textContent=medo;
+ $('nHora').textContent=new Date(d.atualizadoEm).toLocaleTimeString('pt-BR')+(n.buscando?' • buscando…':'');
+ $('nMotivo').textContent=d.motivo+((d.falhas||[]).length?` • fontes fora do ar: ${d.falhas.join(', ')}`:'');
+ const it=d.itens||[];
+ const html=it.length?it.map(x=>`<div class="trade" data-link="${esc(x.link||'')}"><span class="${COR[x.tipo]||''}">${esc(x.tipo)}</span> • ${esc(x.titulo)}<small>${esc(x.fonte)} • ${new Date(x.em).toLocaleString('pt-BR')}${x.palavras.length?' • '+esc(x.palavras.join(', ')):''}</small></div>`).join(''):'<div class="motivo">Nenhuma manchete sobre a moeda ou o mercado.</div>';
+ if($('listaNoticias').dataset.h!==html){$('listaNoticias').innerHTML=html;$('listaNoticias').dataset.h=html;document.querySelectorAll('[data-link]').forEach(el=>el.onclick=()=>el.dataset.link&&App.abrirLink(el.dataset.link))}
+}
+carregar();atualizar();desenharTeste();desenharNoticias();
+setInterval(()=>{atualizar();desenharTeste();desenharNoticias()},2000);
+if(!JSON.parse(App.noticias()).dados)App.atualizarNoticias();
 </script>
 </body>
 </html>

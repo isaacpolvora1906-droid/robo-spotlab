@@ -45,6 +45,11 @@ class Armazem(private val ctx: Context) {
             val tmp = File(ctx.filesDir, "estado.tmp"); tmp.writeText(v); tmp.renameTo(arqEstado)
         }
 
+    private val arqNoticias = File(ctx.filesDir, "noticias.json")
+    var noticias: String?
+        get() = if (arqNoticias.exists()) arqNoticias.readText() else null
+        set(v) { if (v == null) arqNoticias.delete() else arqNoticias.writeText(v) }
+
     @Synchronized
     fun log(texto: String) {
         val hora = SimpleDateFormat("dd/MM HH:mm:ss", Locale("pt", "BR")).format(Date())
@@ -55,6 +60,6 @@ class Armazem(private val ctx: Context) {
     fun ultimasLinhas(n: Int): List<String> = if (arqLog.exists()) arqLog.readLines().takeLast(n).reversed() else emptyList()
 
     companion object {
-        const val CONFIG_PADRAO = """{"conta":"testnet","confirmoReal":false,"simbolo":"BTCUSDT","tempoGrafico":"5m","estrategia":"structure","travas":{"perdaMaximaPorTrade":5,"perdaMaximaPorDia":20,"valorMaximoPorOrdem":50,"maximoTradesPorDia":10},"pausaEntreTradesSeg":300,"tempoMaximoPosicaoSeg":3600,"intervaloChecagemSeg":5}"""
+        const val CONFIG_PADRAO = """{"conta":"testnet","confirmoReal":false,"simbolo":"BTCUSDT","tempoGrafico":"5m","estrategia":"structure","travas":{"perdaMaximaPorTrade":5,"perdaMaximaPorDia":20,"valorMaximoPorOrdem":50,"maximoTradesPorDia":10},"pausaEntreTradesSeg":300,"tempoMaximoPosicaoSeg":3600,"intervaloChecagemSeg":5,"noticias":{"modo":"bloquear","janelaMin":60}}"""
     }
 }

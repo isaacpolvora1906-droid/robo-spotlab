@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.javascriptengine.JavaScriptIsolate
 import androidx.javascriptengine.JavaScriptSandbox
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** Roda o núcleo do Spot Lab (assets/nucleo.js) num motor JavaScript isolado. */
 class Nucleo(private val ctx: Context) {
     private var sandbox: JavaScriptSandbox? = null
     private var isolate: JavaScriptIsolate? = null
+    private val trava = Mutex()
 
-    suspend fun abrir() {
-        if (isolate != null) return
+    suspend fun abrir() = trava.withLock {
+        if (isolate != null) return@withLock
         if (!JavaScriptSandbox.isSupported())
             throw RuntimeException("Atualize o Android System WebView pela Play Store para rodar o robô.")
         val sb = JavaScriptSandbox.createConnectedInstanceAsync(ctx).await()

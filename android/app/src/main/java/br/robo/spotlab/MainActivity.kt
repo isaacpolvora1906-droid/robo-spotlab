@@ -13,17 +13,35 @@ import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Tela: uma página HTML (assets/ui.html) que conversa com o app pela ponte "App". */
 class MainActivity : Activity() {
     private lateinit var arm: Armazem
+    private lateinit var nucleo: Nucleo
+    private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    @Volatile private var estudo: String = "{}"
+    @Volatile private var buscandoNoticias = false
+
+    override fun onDestroy() { escopo.cancel(); nucleo.fechar(); super.onDestroy() }
+
+    private fun moedaBase(simbolo: String): String {
+        for (q in listOf("FDUSD", "USDT", "USDC", "BUSD", "BRL", "EUR", "TRY", "BTC", "ETH", "BNB"))
+            if (simbolo.endsWith(q) && simbolo.length > q.length) return simbolo.removeSuffix(q)
+        return simbolo
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        arm = Armazem(this)
+        arm = Armazem(this); nucleo = Nucleo(this)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         val web = WebView(this)
@@ -65,6 +83,44 @@ class MainActivity : Activity() {
             .put("rodando", Painel.rodando).put("erro", Painel.erro).put("atualizadoEm", Painel.atualizadoEm)
             .put("estado", arm.estado?.let { JSONObject(it) } ?: JSONObject.NULL)
             .put("log", JSONArray(arm.ultimasLinhas(80))).toString()
+
+        /** Time Machine: baixa ~3,5 dias (5m) de velas reais e testa as 7 estratégias. */
+        @JavascriptInterface fun testarEstrategias() {
+            if (JSONObject(estudo).optBoolean("rodando")) return
+            estudo = JSONObject().put("rodando", true).toString()
+            escopo.launch {
+                estudo = try {
+                    val cfgTxt = arm.config; val cfg = JSONObject(cfgTxt); val sim = cfg.getString("simbolo")
+                    val (velas, velas5m) = withContext(Dispatchers.IO) {
+                        Web.velasPublicas(sim, cfg.getString("tempoGrafico")) to Web.velasPublicas(sim, "5m")
+                    }
+                    val r = nucleo.chamar("estudar", velas, velas5m, cfgTxt, System.currentTimeMillis().toString())
+                    r.put("rodando", false).toString()
+                } catch (e: Exception) {
+                    JSONObject().put("rodando", false).put("erro", e.message ?: e.toString()).toString()
+                }
+            }
+        }
+        @JavascriptInterface fun estudo(): String = estudo
+        @JavascriptInterface fun usarEstrategia(id: String): String {
+            if (Painel.rodando) return "Pare o robô antes de trocar a estratégia."
+            val c = JSONObject(arm.config); c.put("estrategia", id); arm.config = c.toString(); return ""
+        }
+
+        @JavascriptInterface fun noticias(): String = JSONObject()
+            .put("buscando", buscandoNoticias).put("dados", arm.noticias?.let { JSONObject(it) } ?: JSONObject.NULL).toString()
+        @JavascriptInterface fun atualizarNoticias() {
+            if (buscandoNoticias) return
+            buscandoNoticias = true
+            escopo.launch {
+                try {
+                    val cfgTxt = arm.config
+                    val base = moedaBase(JSONObject(cfgTxt).getString("simbolo"))
+                    withContext(Dispatchers.IO) { Noticias.atualizar(nucleo, arm, base, cfgTxt) }
+                } catch (e: Exception) { arm.log("Notícias indisponíveis: ${e.message}") }
+                finally { buscandoNoticias = false }
+            }
+        }
 
         @JavascriptInterface fun bateriaLiberada(): Boolean =
             (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)

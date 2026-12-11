@@ -97,6 +97,9 @@ class RoboService : Service() {
                 avisar(r.getString("msg"), true)
             }
 
+            var noticias: JSONObject? = null; var ultimaNoticia = 0L; var alertaAvisado = 0L
+            val modoNoticias = cfg.optJSONObject("noticias")?.optString("modo", "bloquear") ?: "bloquear"
+
             while (escopo.isActive) {
                 try {
                     if (pararPedido) {
@@ -104,10 +107,22 @@ class RoboService : Service() {
                         avisar("Robô PARADO pelo botão de parada.", true); break
                     }
                     val agora = System.currentTimeMillis()
+                    if (modoNoticias != "desligado" && agora - ultimaNoticia > 5 * 60_000) {
+                        ultimaNoticia = agora
+                        try {
+                            val n = Noticias.atualizar(nucleo, arm, regras.base, cfgTxt)
+                            n.remove("itens"); noticias = n
+                            val em = n.optLong("alertaEm")
+                            if (n.optBoolean("bloquear") && em != alertaAvisado) {
+                                alertaAvisado = em
+                                avisar((if (n.optBoolean("sair")) "Notícia negativa: posição será encerrada e entradas pausadas. " else "Notícia negativa: entradas pausadas. ") + n.optString("alertaTitulo"), true)
+                            }
+                        } catch (e: Exception) { arm.log("Notícias indisponíveis: ${e.message}") }
+                    }
                     val velas = bx.velas(simbolo, cfg.getString("tempoGrafico"))
                     val velas5m = bx.velas(simbolo, "5m")
                     val preco = bx.preco(simbolo)
-                    val mercado = "{velas:$velas,velas5m:$velas5m,preco:$preco,regras:${regras.json()}}"
+                    val mercado = "{velas:$velas,velas5m:$velas5m,preco:$preco,regras:${regras.json()},noticias:${noticias ?: "null"}}"
                     val r = nucleo.chamar("ciclo", estado, mercado, cfgTxt, agora.toString())
                     estado = r.getJSONObject("estado").toString()
                     val acoes = r.getJSONArray("acoes")

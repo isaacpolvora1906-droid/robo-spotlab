@@ -13,6 +13,23 @@ class Regras(val base: String, val cotacao: String, val passo: Double, val qtdMi
     fun json(): String = JSONObject().put("passo", passo).put("qtdMin", qtdMin).put("minimo", minimo).toString()
 }
 
+/** Download simples (feeds de notícias, índice de medo e dados públicos). */
+object Web {
+    fun baixar(url: String, limite: Int = 800_000): String {
+        val con = URL(url).openConnection() as HttpURLConnection
+        con.connectTimeout = 10000; con.readTimeout = 15000; con.instanceFollowRedirects = true
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) RoboSpotLab")
+        try {
+            if (con.responseCode !in 200..299) throw RuntimeException("HTTP ${con.responseCode} em $url")
+            val txt = con.inputStream.bufferedReader().readText()
+            return if (txt.length > limite) txt.substring(0, limite) else txt
+        } finally { con.disconnect() }
+    }
+    /** Velas do mercado real, sem chave (usadas no teste de estratégias). */
+    fun velasPublicas(simbolo: String, intervalo: String, limite: Int = 1000): String =
+        baixar("https://data-api.binance.vision/api/v3/klines?symbol=$simbolo&interval=$intervalo&limit=$limite", 2_000_000)
+}
+
 /** Cliente mínimo da API Spot da Binance (testnet ou real). */
 class Binance(conta: String, private val chave: String, private val segredo: String) {
     private val base = if (conta == "real") "https://api.binance.com" else "https://testnet.binance.vision"
