@@ -2,6 +2,8 @@ name: Gerar APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -17,7 +19,15 @@ jobs:
       - name: Compilar
         working-directory: android
         run: gradle assembleDebug --no-daemon
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/RoboSpotLab.apk
       - uses: actions/upload-artifact@v4
         with:
           name: RoboSpotLab-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Robô Spot Lab ${{ github.run_number }}
+          files: android/app/build/outputs/apk/debug/RoboSpotLab.apk
