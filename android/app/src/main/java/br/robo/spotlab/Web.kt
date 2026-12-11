@@ -15,3 +15,4 @@ object Web {
             return if (txt.length > limite) txt.substring(0, limite) else txt
         } finally { con.disconnect() }
     }
+}
